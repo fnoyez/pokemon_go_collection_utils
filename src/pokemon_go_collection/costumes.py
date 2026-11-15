@@ -513,6 +513,17 @@ def _sort_key(costumed_pokemon):
     )
 
 
+def split_costumed_pokemon_name(costumed_pokemon_name):
+    """Return the species' name and the costume's label a costumed Pokémon's name joins.
+
+    The label is everything in the outer parentheses, which may hold
+    parentheses of their own: `Wobbuffet ((♂) Party Hat)` splits into
+    `Wobbuffet` and `(♂) Party Hat`.
+    """
+    species_name, _, costume_label = costumed_pokemon_name.partition(" (")
+    return species_name, costume_label.removesuffix(")")
+
+
 def is_unreleasable(release_date, costume_year, today):
     """Tell whether nothing suggests a costumed Pokémon will be released.
 

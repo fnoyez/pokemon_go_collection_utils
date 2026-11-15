@@ -2,6 +2,7 @@ import datetime
 
 import pytest
 
+from pokemon_go_collection import regions as regions_m
 from pokemon_go_collection.services import shundos as shundos_m
 
 TODAY = datetime.date(2026, 10, 10)
@@ -76,6 +77,126 @@ def test_find_entry_state(is_released, shiny_release_date, is_owned, expected_st
     )
 
     assert actual_state == expected_state
+
+
+def make_board_entry(entry_id, name):
+    return shundos_m.BoardEntry(
+        entry_id=entry_id,
+        dex_number=0,
+        name=name,
+        region=regions_m.Region.KANTO,
+        is_variant=False,
+        icon_file_name=None,
+        pokemon_class=None,
+        is_baby=False,
+        state=shundos_m.EntryState.MISSING,
+    )
+
+
+BOARD_ENTRIES = [
+    make_board_entry("BULBASAUR_VISOR", "Bulbasaur (Pikachu Visor)"),
+    make_board_entry("PIKACHU_PARTY_HAT", "Pikachu (Party Hat)"),
+    make_board_entry("PIKACHU_NATE_VISOR", "Pikachu (Nate's Visor)"),
+    make_board_entry("WOBBUFFET_PARTY_HAT", "Wobbuffet ((♂) Party Hat)"),
+    make_board_entry("RAICHU_ALOLA", "Raichu (Alolan)"),
+    make_board_entry("TAPU_FINI", "Tapu Fini"),
+]
+
+
+def get_find_searched_entry_ids_test_data():
+    test_cases = [
+        {
+            "id": "costumed-name-search-ignores-the-costume-label",
+            "board": shundos_m.Board.COSTUMED_SHUNDOS,
+            "name_search_text": "pikachu",
+            "costume_search_text": "",
+            "expected_entry_ids": {"PIKACHU_PARTY_HAT", "PIKACHU_NATE_VISOR"},
+        },
+        {
+            "id": "costume-search-ignores-the-species-name",
+            "board": shundos_m.Board.COSTUMED_SHUNDOS,
+            "name_search_text": "",
+            "costume_search_text": "pikachu visor",
+            "expected_entry_ids": {"BULBASAUR_VISOR"},
+        },
+        {
+            "id": "costume-search-reads-inner-parentheses",
+            "board": shundos_m.Board.COSTUMED_SHUNDOS,
+            "name_search_text": "",
+            "costume_search_text": "(♂) hat",
+            "expected_entry_ids": {"WOBBUFFET_PARTY_HAT"},
+        },
+        {
+            "id": "both-searches-must-match",
+            "board": shundos_m.Board.COSTUMED_SHUNDOS,
+            "name_search_text": "pikachu",
+            "costume_search_text": "visor",
+            "expected_entry_ids": {"PIKACHU_NATE_VISOR"},
+        },
+        {
+            "id": "words-match-in-any-order-and-case",
+            "board": shundos_m.Board.SHUNDOS,
+            "name_search_text": " ALOLAN  raichu ",
+            "costume_search_text": "",
+            "expected_entry_ids": {"RAICHU_ALOLA"},
+        },
+        {
+            "id": "every-word-must-match",
+            "board": shundos_m.Board.SHUNDOS,
+            "name_search_text": "alolan pikachu",
+            "costume_search_text": "",
+            "expected_entry_ids": set(),
+        },
+        {
+            "id": "consecutive-words-of-one-name",
+            "board": shundos_m.Board.SHUNDOS,
+            "name_search_text": "tapu fini",
+            "costume_search_text": "",
+            "expected_entry_ids": {"TAPU_FINI"},
+        },
+        {
+            "id": "empty-searches-match-everything",
+            "board": shundos_m.Board.COSTUMED_SHUNDOS,
+            "name_search_text": "",
+            "costume_search_text": "",
+            "expected_entry_ids": {
+                "BULBASAUR_VISOR",
+                "PIKACHU_PARTY_HAT",
+                "PIKACHU_NATE_VISOR",
+                "WOBBUFFET_PARTY_HAT",
+                "RAICHU_ALOLA",
+                "TAPU_FINI",
+            },
+        },
+    ]
+
+    return [
+        pytest.param(
+            test_case["board"],
+            test_case["name_search_text"],
+            test_case["costume_search_text"],
+            test_case["expected_entry_ids"],
+            id=test_case["id"],
+        )
+        for test_case in test_cases
+    ]
+
+
+@pytest.mark.parametrize(
+    "board,name_search_text,costume_search_text,expected_entry_ids",
+    get_find_searched_entry_ids_test_data(),
+)
+def test_find_searched_entry_ids(
+    board, name_search_text, costume_search_text, expected_entry_ids
+):
+    actual_entry_ids = shundos_m.find_searched_entry_ids(
+        board,
+        BOARD_ENTRIES,
+        name_search_text,
+        costume_search_text=costume_search_text,
+    )
+
+    assert actual_entry_ids == expected_entry_ids
 
 
 def get_collect_evolution_lines_test_data():

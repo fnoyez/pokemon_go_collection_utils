@@ -51,8 +51,10 @@ def _render_shundo_board(db_file_path, icons_folder_path, board):
     _render_totals(board_entries)
     if board == shundos_m.Board.SHUNDOS:
         _render_hunt_list_download(db_file_path, board_entries)
-    filter_column, search_column, line_column = st.columns(
-        [1, 2, 1], vertical_alignment="bottom"
+    is_costumed_board = board == shundos_m.Board.COSTUMED_SHUNDOS
+    filter_column, *search_columns, line_column = st.columns(
+        [1, 2, 2, 1] if is_costumed_board else [1, 2, 1],
+        vertical_alignment="bottom",
     )
     with filter_column:
         board_filter = BoardFilter(
@@ -64,8 +66,14 @@ def _render_shundo_board(db_file_path, icons_folder_path, board):
             )
             or BoardFilter.ALL.value
         )
-    with search_column:
-        search_text = st.text_input("Search", key=f"{_GRID_KEYS[board]}_search")
+    with search_columns[0]:
+        name_search_text = st.text_input("Search", key=f"{_GRID_KEYS[board]}_search")
+    costume_search_text = ""
+    if is_costumed_board:
+        with search_columns[1]:
+            costume_search_text = st.text_input(
+                "Costume", key=f"{_GRID_KEYS[board]}_costume_search"
+            )
     with line_column:
         is_full_line_shown = st.checkbox(
             "Show full evolutionary line",
@@ -77,7 +85,12 @@ def _render_shundo_board(db_file_path, icons_folder_path, board):
         )
 
     searched_entry_ids = _find_searched_entry_ids(
-        db_file_path, board, board_entries, search_text, is_full_line_shown
+        db_file_path,
+        board,
+        board_entries,
+        name_search_text,
+        costume_search_text,
+        is_full_line_shown,
     )
     groups = build_grid_groups(
         board_entries,
@@ -127,15 +140,20 @@ def _render_hunt_list_download(db_file_path, board_entries):
 
 
 def _find_searched_entry_ids(
-    db_file_path, board, board_entries, search_text, is_full_line_shown
+    db_file_path,
+    board,
+    board_entries,
+    name_search_text,
+    costume_search_text,
+    is_full_line_shown,
 ):
-    """Return the identifiers of the entries whose name holds `search_text`, with their evolutionary lines if asked."""
-    normalized_search_text = search_text.strip().lower()
-    searched_entry_ids = {
-        entry.entry_id
-        for entry in board_entries
-        if normalized_search_text in entry.name.lower()
-    }
+    """Return the identifiers of the entries the searches match, with their evolutionary lines if asked."""
+    searched_entry_ids = shundos_m.find_searched_entry_ids(
+        board,
+        board_entries,
+        name_search_text,
+        costume_search_text=costume_search_text,
+    )
     if is_full_line_shown:
         searched_entry_ids = shundos_m.collect_evolution_lines(
             hunt_list_m.load_evolution_edges(db_file_path, board), searched_entry_ids

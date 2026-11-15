@@ -181,6 +181,37 @@ def find_entry_state(is_released, shiny_release_date, is_owned, today):
     return EntryState.UNRELEASED
 
 
+def find_searched_entry_ids(
+    board, board_entries, name_search_text, costume_search_text=""
+):
+    """Return the identifiers of the entries matching both searches.
+
+    A search matches a text holding each of its words, anywhere, in any order
+    and ignoring case: `alolan diglett` finds `Diglett (Alolan)`. On the
+    costumed board, `name_search_text` searches the species' name and
+    `costume_search_text` the costume's label, kept apart because a label may
+    name another species, as `Bulbasaur (Pikachu Visor)` does. On the shundo
+    board, `name_search_text` searches the whole name.
+    """
+    searched_entry_ids = set()
+    for entry in board_entries:
+        if board == Board.COSTUMED_SHUNDOS:
+            name, costume_label = costumes_m.split_costumed_pokemon_name(entry.name)
+        else:
+            name, costume_label = entry.name, ""
+        if _holds_every_word(name, name_search_text) and _holds_every_word(
+            costume_label, costume_search_text
+        ):
+            searched_entry_ids.add(entry.entry_id)
+    return searched_entry_ids
+
+
+def _holds_every_word(text, search_text):
+    return all(
+        search_word in text.lower() for search_word in search_text.lower().split()
+    )
+
+
 def collect_evolution_lines(evolution_edges, entry_ids):
     """Return the identifiers of every entry in the evolutionary line of one of `entry_ids`.
 

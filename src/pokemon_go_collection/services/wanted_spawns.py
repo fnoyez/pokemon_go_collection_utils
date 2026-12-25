@@ -3,11 +3,13 @@
 import collections
 import dataclasses
 import enum
+import functools
 import re
 import unicodedata
 
 from pokemon_go_collection import db as db_m
 from pokemon_go_collection import pvp_ranks as pvp_ranks_m
+from pokemon_go_collection.services import pvp_rank_data as pvp_rank_data_m
 from pokemon_go_collection.sources import spawn_messages as spawn_messages_m
 
 
@@ -33,11 +35,23 @@ PVP_IV_TARGETS = {
 }
 
 
+class RankScope(enum.Enum):
+    """The specimens an IV spread is rank 1 for."""
+
+    ANY = "any"
+    WITHOUT_BEST_BUDDY = "without_best_buddy"
+    BEST_BUDDY = "best_buddy"
+    # The message gives the rank, and our own ranking does not have it.
+    ANNOUNCED = "announced"
+
+
 @dataclasses.dataclass(frozen=True)
 class CatalogEntry:
     entry_id: str
     dex_number: int
     name: str
+    # (attack, defense, stamina), None when the game master does not have them.
+    base_stats: tuple[int, int, int] | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -47,6 +61,8 @@ class Catalog:
     entries: tuple[CatalogEntry, ...]
     # An entry identifier to those of the entries it evolves into.
     evolution_edges: dict[str, list[str]]
+    # The (level, CP multiplier) pairs, by level.
+    cp_multipliers: tuple[tuple[float, float], ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -60,20 +76,30 @@ class WantedSpawn:
 
 
 @dataclasses.dataclass(frozen=True)
+class FirstRank:
+    """A rank 1, with the level and CP it is reached at."""
+
+    scope: RankScope
+    level: float
+    cp: int
+
+
+@dataclasses.dataclass(frozen=True)
 class WantedMatch:
     """A wanted entry a spawn is, or evolves into."""
 
     entry: CatalogEntry
     iv_target: IvTarget
-    # The rank the message gives; None for a hundo.
-    league_rank: spawn_messages_m.LeagueRank | None
+    # Empty for a hundo.
+    first_ranks: tuple[FirstRank, ...] = ()
 
 
 def load_catalog(db_file_path):
     with db_m.db_conn(db_file_path) as conn:
         entry_rows = conn.execute(
             """
-            SELECT entry_id, dex_number, name
+            SELECT
+              entry_id, dex_number, name, base_attack, base_defense, base_stamina
             FROM pokemon_entry
             ORDER BY dex_number, display_order
             """
@@ -88,8 +114,17 @@ def load_catalog(db_file_path):
     for source_entry_id, target_entry_id in evolution_rows:
         evolution_edges[source_entry_id].append(target_entry_id)
     return Catalog(
-        tuple(CatalogEntry(*entry_row) for entry_row in entry_rows),
+        tuple(
+            CatalogEntry(
+                entry_id,
+                dex_number,
+                name,
+                base_stats=None if base_stats[0] is None else tuple(base_stats),
+            )
+            for entry_id, dex_number, name, *base_stats in entry_rows
+        ),
         dict(evolution_edges),
+        cp_multipliers=tuple(pvp_rank_data_m.load_cp_multipliers(db_file_path).items()),
     )
 
 
@@ -152,30 +187,19 @@ def delete_wanted_spawn(db_file_path, entry_id, iv_target):
 def find_line_iv_targets(catalog, line_entry_ids):
     """Return the (entry, IV target) pairs that can be wanted in an evolutionary line.
 
-    The Little Cup is for the entries that evolve and are not an evolution
-    themselves.
+    The Little Cup is offered for every entry: some of the game's special cups
+    have its CP cap, and admit evolved Pokémon.
     """
-    evolved_entry_ids = {
-        target_entry_id
-        for target_entry_ids in catalog.evolution_edges.values()
-        for target_entry_id in target_entry_ids
-    }
     return [
         (entry, iv_target)
         for entry in catalog.entries
         if entry.entry_id in line_entry_ids
         for iv_target in IvTarget
-        if iv_target != IvTarget.LITTLE_CUP
-        or (
-            entry.entry_id in catalog.evolution_edges
-            and entry.entry_id not in evolved_entry_ids
-        )
     ]
 
 
 def match_spawn(spawn, catalog, wanted_spawns):
     """Return the active wanted spawns that `spawn` is, in the order of `wanted_spawns`."""
-    entries_by_id = {entry.entry_id: entry for entry in catalog.entries}
     species_entries = [
         entry for entry in catalog.entries if entry.dex_number == spawn.dex_number
     ]
@@ -186,27 +210,36 @@ def match_spawn(spawn, catalog, wanted_spawns):
     reachable_entry_ids = _find_reachable_entry_ids(
         catalog.evolution_edges, [entry.entry_id for entry in spawned_entries]
     )
+    announced_ranks = {
+        (entry.entry_id, PVP_IV_TARGETS[league_rank.league]): league_rank
+        for league_rank in spawn.league_ranks
+        if league_rank.rank == 1
+        for entry in find_ranked_entries(league_rank, catalog, reachable_entry_ids)
+    }
 
-    league_ranks = {}
-    if spawn.raw_iv == "15/15/15":
-        for entry_id in reachable_entry_ids:
-            league_ranks[(entry_id, IvTarget.HUNDO)] = None
-    for league_rank in spawn.league_ranks:
-        if league_rank.rank != 1:
+    entries_by_id = {entry.entry_id: entry for entry in catalog.entries}
+    matches = []
+    for (entry_id, iv_target), wanted_spawn in wanted_spawns.items():
+        if not _passes_filters(spawn, wanted_spawn):
             continue
-        for entry in find_ranked_entries(league_rank, catalog, reachable_entry_ids):
-            iv_target = PVP_IV_TARGETS[league_rank.league]
-            league_ranks[(entry.entry_id, iv_target)] = league_rank
-
-    return [
-        WantedMatch(entries_by_id[entry_id], iv_target, league_ranks[key])
-        for key, wanted_spawn in wanted_spawns.items()
-        for entry_id, iv_target in [key]
-        if key in league_ranks
-        and wanted_spawn.is_active
-        and (wanted_spawn.min_level is None or spawn.level >= wanted_spawn.min_level)
-        and (wanted_spawn.gender is None or spawn.gender == wanted_spawn.gender)
-    ]
+        entry = entries_by_id[entry_id]
+        if iv_target == IvTarget.HUNDO:
+            if spawn.raw_iv == "15/15/15" and entry_id in reachable_entry_ids:
+                matches.append(WantedMatch(entry, iv_target))
+            continue
+        first_ranks = ()
+        if entry_id in reachable_entry_ids:
+            first_ranks = find_first_ranks(
+                spawn, entry.base_stats, catalog.cp_multipliers, iv_target
+            )
+        announced_rank = announced_ranks.get((entry_id, iv_target))
+        if not first_ranks and announced_rank is not None:
+            first_ranks = (
+                FirstRank(RankScope.ANNOUNCED, announced_rank.level, announced_rank.cp),
+            )
+        if first_ranks:
+            matches.append(WantedMatch(entry, iv_target, first_ranks=first_ranks))
+    return matches
 
 
 def find_named_entries(name, entries):
@@ -309,3 +342,57 @@ def find_ranked_entries(league_rank, catalog, reachable_entry_ids):
     return (
         candidate_entries if told_entries else _select_base_entries(candidate_entries)
     )
+
+
+def _passes_filters(spawn, wanted_spawn):
+    return (
+        wanted_spawn.is_active
+        and (wanted_spawn.min_level is None or spawn.level >= wanted_spawn.min_level)
+        and (wanted_spawn.gender is None or spawn.gender == wanted_spawn.gender)
+    )
+
+
+def find_first_ranks(spawn, base_stats, cp_multipliers, iv_target):
+    """Return the rank 1s that the IVs of `spawn` are for a Pokémon in a league.
+
+    There are two when the spread is rank 1 with and without a best buddy's
+    level bonus, but at different levels. A spawn above the level of a rank 1
+    cannot reach it.
+    """
+    # Without base stats, the game master does not have the Pokémon yet.
+    if base_stats is None:
+        return ()
+    league = next(
+        league for league, target in PVP_IV_TARGETS.items() if target == iv_target
+    )
+    levels_and_cps = {}
+    for scope, level_bonus in (
+        (RankScope.WITHOUT_BEST_BUDDY, 0),
+        (RankScope.BEST_BUDDY, 1),
+    ):
+        raw_iv, level, cp = compute_first_spread(
+            base_stats, cp_multipliers, league, level_bonus
+        )
+        if raw_iv == spawn.raw_iv and level >= spawn.level:
+            levels_and_cps[scope] = (level, cp)
+    if len(levels_and_cps) == 2 and len(set(levels_and_cps.values())) == 1:
+        level, cp = levels_and_cps[RankScope.BEST_BUDDY]
+        return (FirstRank(RankScope.ANY, level, cp),)
+    return tuple(
+        FirstRank(scope, level, cp) for scope, (level, cp) in levels_and_cps.items()
+    )
+
+
+# A ranking takes tens of milliseconds, and changes only with its arguments. The
+# cache has room for the rankings of a wanted list of several hundred Pokémon.
+@functools.lru_cache(maxsize=4096)
+def compute_first_spread(base_stats, cp_multipliers, league, level_bonus):
+    """Return the IVs, level and CP of a Pokémon's rank 1 in a league."""
+    ranks_df = pvp_ranks_m.rank_iv_spreads(
+        base_stats,
+        dict(cp_multipliers),
+        league.value,
+        pvp_ranks_m.find_reachable_levels(level_bonus),
+    )
+    first_row = ranks_df.iloc[0]
+    return first_row["IVs"], float(first_row["Level"]), int(first_row["CP"])

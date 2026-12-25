@@ -104,6 +104,81 @@ def build_message(message_id="1", minutes_left_nb=20, content=None):
     }
 
 
+def test_handle_message_deletes_the_old_alerts(cfg, status, posted_messages):
+    discord_watch_m.handle_message(
+        cfg.db_file_path, WEBHOOK_URL, status, build_message(message_id="1")
+    )
+    with db_m.db_conn(cfg.db_file_path) as conn:
+        conn.execute(
+            """
+            UPDATE wanted_spawn_alert
+            SET alert_time = '2020-01-01T00:00:00+00:00'
+            """
+        )
+    discord_watch_m.handle_message(
+        cfg.db_file_path, WEBHOOK_URL, status, build_message(message_id="2")
+    )
+    assert len(discord_watch_m.load_recent_alerts(cfg.db_file_path)) == 1
+
+
+def get_build_reason_test_data():
+    entry = wanted_spawns_m.CatalogEntry("SERPERIOR", 497, "Serperior")
+    without_best_buddy_rank = wanted_spawns_m.FirstRank(
+        wanted_spawns_m.RankScope.WITHOUT_BEST_BUDDY, level=50.0, cp=2495
+    )
+    best_buddy_rank = wanted_spawns_m.FirstRank(
+        wanted_spawns_m.RankScope.BEST_BUDDY, level=51.0, cp=2496
+    )
+    any_rank = wanted_spawns_m.FirstRank(
+        wanted_spawns_m.RankScope.ANY, level=28.5, cp=1500
+    )
+    great_league = wanted_spawns_m.IvTarget.GREAT_LEAGUE
+    ultra_league = wanted_spawns_m.IvTarget.ULTRA_LEAGUE
+    test_cases = [
+        {
+            "id": "several-leagues",
+            "matches": [
+                wanted_spawns_m.WantedMatch(
+                    entry, great_league, first_ranks=(any_rank,)
+                ),
+                wanted_spawns_m.WantedMatch(
+                    entry, ultra_league, first_ranks=(best_buddy_rank,)
+                ),
+            ],
+            "expected_output": (
+                "Great League rank 1 for Serperior (L28.5, CP 1500), "
+                "Ultra League rank 1 for Serperior (L51, CP 2496, as best buddy)"
+            ),
+        },
+        {
+            "id": "two-levels",
+            "matches": [
+                wanted_spawns_m.WantedMatch(
+                    entry,
+                    ultra_league,
+                    first_ranks=(without_best_buddy_rank, best_buddy_rank),
+                ),
+            ],
+            "expected_output": (
+                "Ultra League rank 1 for Serperior "
+                "(L50, CP 2495, without best buddy; L51, CP 2496, as best buddy)"
+            ),
+        },
+    ]
+
+    return [
+        pytest.param(
+            test_case["matches"], test_case["expected_output"], id=test_case["id"]
+        )
+        for test_case in test_cases
+    ]
+
+
+@pytest.mark.parametrize("matches,expected_output", get_build_reason_test_data())
+def test_build_reason(matches, expected_output):
+    assert discord_watch_m.build_reason(matches) == expected_output
+
+
 def test_handle_message_leaves_out_a_spawn_about_to_leave(cfg, status, posted_messages):
     discord_watch_m.handle_message(
         cfg.db_file_path, WEBHOOK_URL, status, build_message(minutes_left_nb=0)

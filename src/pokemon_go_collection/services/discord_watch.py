@@ -23,6 +23,15 @@ _CHANNEL_REFERENCE_PATTERN = re.compile(
 )
 
 
+# What an alert says of a rank 1 that is not one for every specimen, part of what
+# the alert is.
+_RANK_SCOPE_LABELS = {
+    wanted_spawns_m.RankScope.WITHOUT_BEST_BUDDY: "without best buddy",
+    wanted_spawns_m.RankScope.BEST_BUDDY: "as best buddy",
+    wanted_spawns_m.RankScope.ANNOUNCED: "as announced",
+}
+
+
 class WatchState(enum.Enum):
     OFF = "off"
     INCOMPLETE = "incomplete"
@@ -150,7 +159,6 @@ def find_missing_settings(config, webhook_url):
 def run_session(cfg, config, webhook_url, status, stop_event, poll_duration):
     """Connect to the Discord client and handle its messages, until the settings change."""
     status.set_state(WatchState.CONNECTING)
-    delete_old_alerts(cfg.db_file_path, datetime.datetime.now(datetime.timezone.utc))
     with discord_rpc_m.RpcConnection(
         discord_rpc_m.find_socket_path(), config.client_id
     ) as connection:
@@ -174,17 +182,6 @@ def run_session(cfg, config, webhook_url, status, stop_event, poll_duration):
                 )
             if _has_other_settings(load_watch_config(cfg.db_file_path), config):
                 return
-
-
-def delete_old_alerts(db_file_path, now, retention_duration=datetime.timedelta(days=7)):
-    with db_m.db_conn(db_file_path) as conn:
-        conn.execute(
-            """
-            DELETE FROM wanted_spawn_alert
-            WHERE alert_time < ?
-            """,
-            ((now - retention_duration).isoformat(),),
-        )
 
 
 def _announce_approval(webhook_url, status):
@@ -285,6 +282,7 @@ def handle_message(
         webhook_url, build_alert_message(spawn, matches, now)
     )
     record_alert(db_file_path, spawn, matches, now)
+    delete_old_alerts(db_file_path, now)
     logger.info(f"Alerted: {spawn.pokemon_name}, {build_reason(matches)}")
 
 
@@ -340,14 +338,21 @@ def build_alert_message(spawn, matches, now):
 
 
 def build_reason(matches):
-    """Return what makes a spawn wanted: `Hundo for Metagross`, with a rank's level and CP."""
+    """Return what makes a spawn wanted: `Hundo for Metagross`, with a rank 1's level and CP."""
     reasons = []
     for match in matches:
         reason = f"{wanted_spawns_m.IV_TARGET_LABELS[match.iv_target]} for {match.entry.name}"
-        if match.league_rank is not None:
-            reason += f" (L{match.league_rank.level:g}, CP {match.league_rank.cp})"
+        if match.first_ranks:
+            reason += f" ({'; '.join(map(_build_rank_text, match.first_ranks))})"
         reasons.append(reason)
     return ", ".join(reasons)
+
+
+def _build_rank_text(first_rank):
+    parts = [f"L{first_rank.level:g}", f"CP {first_rank.cp}"]
+    if first_rank.scope in _RANK_SCOPE_LABELS:
+        parts.append(_RANK_SCOPE_LABELS[first_rank.scope])
+    return ", ".join(parts)
 
 
 def record_alert(db_file_path, spawn, matches, alert_time):
@@ -374,6 +379,17 @@ def record_alert(db_file_path, spawn, matches, alert_time):
                 spawn.donor_coordinates_url,
                 alert_time.isoformat(),
             ),
+        )
+
+
+def delete_old_alerts(db_file_path, now, retention_duration=datetime.timedelta(days=7)):
+    with db_m.db_conn(db_file_path) as conn:
+        conn.execute(
+            """
+            DELETE FROM wanted_spawn_alert
+            WHERE alert_time < ?
+            """,
+            ((now - retention_duration).isoformat(),),
         )
 
 

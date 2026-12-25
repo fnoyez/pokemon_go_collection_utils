@@ -16,12 +16,13 @@ The access token this gives expires after some days. The watch then asks for a n
 
 ## The wanted list
 
-The list is made by hand, and independent of the shundo hunt list. An item is a catalog entry and the IVs wanted for it: hundo, or rank 1 in the Little Cup, the Great League or the Ultra League. The Little Cup is offered for the Pokémon it admits, those that evolve and are not themselves an evolution. An item can be paused, and can carry a minimum level and a gender, which apply to the Pokémon spawning.
+The list is made by hand, and independent of the shundo hunt list. An item is a catalog entry and the IVs wanted for it: hundo, or rank 1 in the Little Cup, the Great League or the Ultra League. The Little Cup is offered for every Pokémon, evolved ones included, since some of the game's special cups share its CP cap and admit them. An item can be paused, and can carry a minimum level and a gender, which apply to the Pokémon spawning.
 
 An entry on the list is also looked for among its pre-evolutions:
 
 - A hundo spawn is matched to the items of its own entry and of every entry it evolves into.
-- A rank 1 is matched to the item of the entry and league the message names. The messages count the ranks both up to level 50 and up to level 51, a best buddy's, and post the first of either without telling which: the alert gives the level the rank is reached at.
+- A rank 1 is matched to every item of its own entry and of the entries it evolves into whose rank 1 spread is the spawn's, whatever the message announces and in any channel. The rank 1 spreads come from the application's own ranking (see [pvp_ranks.md](pvp_ranks.md)), without a level bonus and with a best buddy's. The alert gives the level and CP of each, and says when a spread is rank 1 only `as best buddy`, or only `without best buddy`. A rank 1 reached at a level below the spawn's is out of its reach, and is left out.
+- A rank 1 the message announces and the application does not find, for an evolution or base stats missing from the catalog, is alerted too, marked `as announced`, since the messages do not tell whether they count a best buddy's bonus.
 
 The server names a Pokémon in its own way (`Galarian Darumaka`, `Oinkologne Male`), so names are compared by their words, among the entries of the species. A form the message does not tell is the base form, or any form when the species has no base form in the catalog, as for Shellos. A ranked evolution without its form, such as `Darmanitan` for a Galarian Darumaka, is the one the spawn evolves into.
 
@@ -44,7 +45,7 @@ The server names a Pokémon in its own way (`Galarian Darumaka`, `Oinkologne Mal
 - `DISCORD_WATCH_CONFIG` — one row: whether the watch is on, and the application's ID.
 - `WATCHED_CHANNEL` — one row per channel, with its name once the watch has connected.
 - `WANTED_SPAWN` — one row per item of the wanted list.
-- `WANTED_SPAWN_ALERT` — one row per alert sent, kept for 7 days.
+- `WANTED_SPAWN_ALERT` — one row per alert sent, with the identifier of its message. Those older than 7 days are deleted each time an alert is recorded. The messages not alerted on are not stored.
 - `~/.pokemon_go_collection/secrets/discord_rpc_access_token` — the access token, readable by the user alone.
 
 `scripts/probe_discord_rpc.py` lists the servers and channels the Discord app knows, and captures messages, which is what a parser for another channel is written from.

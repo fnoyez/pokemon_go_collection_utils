@@ -311,19 +311,134 @@ def test_match_spawn(spawn, wanted_spawns, expected_output):
     ] == expected_output
 
 
-def test_find_line_iv_targets_keeps_the_little_cup_to_first_stages():
-    pairs = wanted_spawns_m.find_line_iv_targets(
-        CATALOG, {"BELDUM", "METANG", "PORYGON"}
-    )
+def test_find_line_iv_targets_offers_every_target_for_the_whole_line():
+    pairs = wanted_spawns_m.find_line_iv_targets(CATALOG, {"BELDUM", "METANG"})
     assert [(entry.entry_id, iv_target) for entry, iv_target in pairs] == [
-        ("PORYGON", HUNDO),
-        ("PORYGON", GREAT_LEAGUE),
-        ("PORYGON", ULTRA_LEAGUE),
         ("BELDUM", HUNDO),
         ("BELDUM", LITTLE_CUP),
         ("BELDUM", GREAT_LEAGUE),
         ("BELDUM", ULTRA_LEAGUE),
         ("METANG", HUNDO),
+        ("METANG", LITTLE_CUP),
         ("METANG", GREAT_LEAGUE),
         ("METANG", ULTRA_LEAGUE),
     ]
+
+
+def get_find_first_ranks_test_data():
+    any_scope = wanted_spawns_m.RankScope.ANY
+    without_best_buddy = wanted_spawns_m.RankScope.WITHOUT_BEST_BUDDY
+    best_buddy = wanted_spawns_m.RankScope.BEST_BUDDY
+    froslass_base_stats = (171, 150, 172)
+    serperior_base_stats = (161, 204, 181)
+    test_cases = [
+        {
+            "id": "with-and-without-best-buddy",
+            "base_stats": froslass_base_stats,
+            "iv_target": GREAT_LEAGUE,
+            "raw_iv": "0/15/15",
+            "level": 20,
+            "expected_output": [(any_scope, 28, 1500)],
+        },
+        {
+            "id": "without-best-buddy-only",
+            "base_stats": serperior_base_stats,
+            "iv_target": ULTRA_LEAGUE,
+            "raw_iv": "10/14/15",
+            "level": 17,
+            "expected_output": [(without_best_buddy, 50, 2495)],
+        },
+        {
+            "id": "as-best-buddy-only",
+            "base_stats": serperior_base_stats,
+            "iv_target": ULTRA_LEAGUE,
+            "raw_iv": "8/14/15",
+            "level": 17,
+            "expected_output": [(best_buddy, 51, 2496)],
+        },
+        {
+            "id": "at-a-different-level-as-best-buddy",
+            "base_stats": (60, 60, 100),
+            "iv_target": GREAT_LEAGUE,
+            "raw_iv": "15/15/15",
+            "level": 17,
+            "expected_output": [(without_best_buddy, 50, 491), (best_buddy, 51, 497)],
+        },
+        {
+            "id": "not-rank-1",
+            "base_stats": froslass_base_stats,
+            "iv_target": GREAT_LEAGUE,
+            "raw_iv": "0/15/14",
+            "level": 20,
+            "expected_output": [],
+        },
+        {
+            "id": "spawn-above-the-level-of-the-rank",
+            "base_stats": froslass_base_stats,
+            "iv_target": GREAT_LEAGUE,
+            "raw_iv": "0/15/15",
+            "level": 29,
+            "expected_output": [],
+        },
+        {
+            "id": "base-stats-unknown",
+            "base_stats": None,
+            "iv_target": GREAT_LEAGUE,
+            "raw_iv": "0/15/15",
+            "level": 20,
+            "expected_output": [],
+        },
+    ]
+
+    return [
+        pytest.param(
+            test_case["base_stats"],
+            test_case["iv_target"],
+            test_case["raw_iv"],
+            test_case["level"],
+            test_case["expected_output"],
+            id=test_case["id"],
+        )
+        for test_case in test_cases
+    ]
+
+
+@pytest.mark.parametrize(
+    "base_stats,iv_target,raw_iv,level,expected_output",
+    get_find_first_ranks_test_data(),
+)
+def test_find_first_ranks(
+    cp_multipliers, base_stats, iv_target, raw_iv, level, expected_output
+):
+    first_ranks = wanted_spawns_m.find_first_ranks(
+        build_spawn("Snorunt", 361, raw_iv=raw_iv, level=level),
+        base_stats,
+        tuple(cp_multipliers.items()),
+        iv_target,
+    )
+    assert [
+        (first_rank.scope, first_rank.level, first_rank.cp)
+        for first_rank in first_ranks
+    ] == expected_output
+
+
+def test_match_spawn_finds_every_rank_1_without_an_announcement(cp_multipliers):
+    """Low base stats leave every league's cap out of reach, for which a hundo is rank 1."""
+    catalog = wanted_spawns_m.Catalog(
+        (
+            wanted_spawns_m.CatalogEntry(
+                "SUNKERN", 191, "Sunkern", base_stats=(60, 60, 100)
+            ),
+        ),
+        {},
+        cp_multipliers=tuple(cp_multipliers.items()),
+    )
+    matches = wanted_spawns_m.match_spawn(
+        build_spawn("Sunkern", 191),
+        catalog,
+        {
+            ("SUNKERN", iv_target): wanted_spawns_m.WantedSpawn("SUNKERN", iv_target)
+            for iv_target in (HUNDO, GREAT_LEAGUE, ULTRA_LEAGUE)
+        },
+    )
+    assert [match.iv_target for match in matches] == [HUNDO, GREAT_LEAGUE, ULTRA_LEAGUE]

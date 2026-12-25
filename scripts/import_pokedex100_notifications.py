@@ -1,6 +1,7 @@
 """Add the notifications configured on the Pokedex100 Discord server to the wanted list.
 
-The file holds one notification per line, as the server's bot lists them:
+The file, such as data/pokedex100_notifications.txt, holds one notification per
+line, as the server's bot lists them:
 
     --- No.479 Rotom IV100
     --- No.713 Hisuian Avalugg great league

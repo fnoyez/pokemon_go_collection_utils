@@ -1,0 +1,134 @@
+122:
+--- No.122 Galarian Mr-mime great league
+--- No.122 Galarian Mr-mime ultra league
+
+128:
+--- No.128 Paldean Tauros IV100
+--- No.128 Paldean Tauros great league
+--- No.128 Paldean Tauros ultra league
+
+144:
+--- No.144 Articuno IV100
+--- No.144 Articuno great league
+--- No.144 Articuno ultra league
+
+145:
+--- No.145 Zapdos great league
+--- No.145 Zapdos ultra league
+
+146:
+--- No.146 Moltres great league
+--- No.146 Moltres ultra league
+
+201:
+--- No.201 Unown all forms IV100
+
+222:
+--- No.222 Galarian Corsola IV100
+--- No.222 Galarian Corsola great league
+--- No.222 Galarian Corsola ultra league
+
+327:
+--- No.327 Spinda IV100
+
+351:
+--- No.351 Castform Snowy IV100
+--- No.351 Castform Snowy great league
+
+442:
+--- No.442 Spiritomb IV100
+--- No.442 Spiritomb great league
+
+479:
+--- No.479 Rotom IV100
+--- No.479 Rotom great league
+--- No.479 Rotom ultra league
+
+480:
+--- No.480 Uxie great league LV22
+
+481:
+--- No.481 Mesprit ultra league LV18
+
+488:
+--- No.488 Cresselia great league
+--- No.488 Cresselia ultra league
+
+550:
+--- No.550 Basculin all form great league LV27
+
+551:
+--- No.551 Sandile LV31 IV100
+
+599:
+--- No.599 Klink LV35 IV100
+
+636:
+--- No.636 Larvesta LV35 IV100
+
+664:
+--- No.664 Scatterbug LV35 IV100
+
+679:
+--- No.679 Honedge LV30 IV100
+
+713:
+--- No.713 Hisuian Avalugg IV100
+--- No.713 Hisuian Avalugg great league
+--- No.713 Hisuian Avalugg ultra league
+
+845:
+--- No.845 Cramorant LV35 IV100
+--- No.845 Cramorant great league LV27
+
+846:
+--- No.846 Arrokuda LV35 IV100
+--- No.846 Arrokuda great league LV21
+--- No.846 Arrokuda ultra league LV30
+
+854:
+--- No.854 Sinistea LV31 IV100
+
+872:
+--- No.872 Snom IV100
+
+876:
+--- No.876 Indeedee IV100
+
+899:
+--- No.899 Wyrdeer IV100
+
+900:
+--- No.900 Kleavor IV100
+
+935:
+--- No.935 Charcadet great league LV17
+--- No.935 Charcadet ultra league LV29
+
+950:
+--- No.950 Klawf IV100
+
+962:
+--- No.962 Bombirdier LV35 IV100
+--- No.962 Bombirdier great league LV23
+--- No.962 Bombirdier ultra league LV30
+
+965:
+--- No.965 Varoom LV31 IV100
+--- No.965 Varoom great league
+--- No.965 Varoom ultra league
+
+969:
+--- No.969 Glimmet great league LV17
+--- No.969 Glimmet ultra league LV28
+
+977:
+--- No.977 Dondozo IV100
+
+978:
+--- No.978 Tatsugiri IV100
+--- No.978 Tatsugiri great league
+--- No.978 Tatsugiri ultra league
+
+999:
+--- No.999 Gimmighoul IV100

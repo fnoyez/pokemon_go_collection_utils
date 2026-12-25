@@ -32,7 +32,7 @@
 - `scripts/report_costume_catalog.py` — builds the costumed Pokémon and reports how the sources cover them, as [costumes.md](costumes.md), *Maintaining the matches*, describes.
 - `scripts/import_pokedex100_notifications.py` — adds the notifications configured on the Pokedex100 server to the Discord watch's wanted list.
 - `scripts/probe_discord_rpc.py` — captures Discord messages, as [discord_watch.md](discord_watch.md), *Storage*, describes.
-- `data/` — the committed reference data: the National Pokédex seed and the hand-maintained overrides.
+- `data/` — the committed reference data: the National Pokédex seed, the hand-maintained overrides, and `pokedex100_notifications.txt`, the notifications configured on the Pokedex100 server, kept to configure them again there after a new subscription.
 
 ## Storage and configuration
 

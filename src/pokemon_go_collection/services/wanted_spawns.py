@@ -22,6 +22,7 @@ class IvTarget(enum.Enum):
     ULTRA_LEAGUE = "ultra_league"
 
 
+HUNDO_RAW_IV = "15/15/15"
 IV_TARGET_LABELS = {
     IvTarget.HUNDO: "Hundo",
     IvTarget.LITTLE_CUP: "Little Cup rank 1",
@@ -187,19 +188,62 @@ def delete_wanted_spawn(db_file_path, entry_id, iv_target):
 def find_line_iv_targets(catalog, line_entry_ids):
     """Return the (entry, IV target) pairs that can be wanted in an evolutionary line.
 
-    The Little Cup is offered for every entry: some of the game's special cups
-    have its CP cap, and admit evolved Pokémon.
+    A league whose rank 1 is the hundo is left out, the hundo target covering
+    it. The Little Cup is offered for evolved entries too: some of the game's
+    special cups have its CP cap, and admit them.
     """
     return [
         (entry, iv_target)
         for entry in catalog.entries
         if entry.entry_id in line_entry_ids
         for iv_target in IvTarget
+        if iv_target == IvTarget.HUNDO
+        or not is_hundo_first(entry.base_stats, catalog.cp_multipliers, iv_target)
     ]
 
 
+def is_hundo_first(base_stats, cp_multipliers, iv_target):
+    """Tell whether the hundo is a Pokémon's rank 1 in a league, best buddy or not.
+
+    It is for a Pokémon too weak to reach the league's CP cap.
+    """
+    # Without base stats, the game master does not have the Pokémon yet.
+    if base_stats is None:
+        return False
+    league = _find_league(iv_target)
+    return all(
+        compute_first_spread(base_stats, cp_multipliers, league, level_bonus)[0]
+        == HUNDO_RAW_IV
+        for level_bonus in (0, 1)
+    )
+
+
+def _find_league(iv_target):
+    return next(
+        league for league, target in PVP_IV_TARGETS.items() if target == iv_target
+    )
+
+
+# A ranking takes tens of milliseconds, and changes only with its arguments. The
+# cache has room for the rankings of a wanted list of several hundred Pokémon.
+@functools.lru_cache(maxsize=4096)
+def compute_first_spread(base_stats, cp_multipliers, league, level_bonus):
+    """Return the IVs, level and CP of a Pokémon's rank 1 in a league."""
+    ranks_df = pvp_ranks_m.rank_iv_spreads(
+        base_stats,
+        dict(cp_multipliers),
+        league.value,
+        pvp_ranks_m.find_reachable_levels(level_bonus),
+    )
+    first_row = ranks_df.iloc[0]
+    return first_row["IVs"], float(first_row["Level"]), int(first_row["CP"])
+
+
 def match_spawn(spawn, catalog, wanted_spawns):
-    """Return the active wanted spawns that `spawn` is, in the order of `wanted_spawns`."""
+    """Return the active wanted spawns that `spawn` is, in the order of `wanted_spawns`.
+
+    A hundo is matched to the hundo items alone, even where it is a rank 1.
+    """
     species_entries = [
         entry for entry in catalog.entries if entry.dex_number == spawn.dex_number
     ]
@@ -224,8 +268,10 @@ def match_spawn(spawn, catalog, wanted_spawns):
             continue
         entry = entries_by_id[entry_id]
         if iv_target == IvTarget.HUNDO:
-            if spawn.raw_iv == "15/15/15" and entry_id in reachable_entry_ids:
+            if spawn.raw_iv == HUNDO_RAW_IV and entry_id in reachable_entry_ids:
                 matches.append(WantedMatch(entry, iv_target))
+            continue
+        if spawn.raw_iv == HUNDO_RAW_IV:
             continue
         first_ranks = ()
         if entry_id in reachable_entry_ids:
@@ -329,8 +375,9 @@ def find_ranked_entries(league_rank, catalog, reachable_entry_ids):
     """Return the entries a ranked Pokémon may be.
 
     A form the name does not tell is told by what the spawn can become. The
-    catalog misses some evolutions, such as Dewott's into Hisuian Samurott, so
-    a Pokémon the spawn does not lead to is still the one its name tells.
+    messages also rank evolutions the game does not offer, such as Dewott's into
+    Hisuian Samurott, so a Pokémon the spawn does not lead to is still the one
+    its name tells.
     """
     name = league_rank.pokemon_name
     species_entries = _select_species_entries(name, catalog.entries)
@@ -362,9 +409,7 @@ def find_first_ranks(spawn, base_stats, cp_multipliers, iv_target):
     # Without base stats, the game master does not have the Pokémon yet.
     if base_stats is None:
         return ()
-    league = next(
-        league for league, target in PVP_IV_TARGETS.items() if target == iv_target
-    )
+    league = _find_league(iv_target)
     levels_and_cps = {}
     for scope, level_bonus in (
         (RankScope.WITHOUT_BEST_BUDDY, 0),
@@ -381,18 +426,3 @@ def find_first_ranks(spawn, base_stats, cp_multipliers, iv_target):
     return tuple(
         FirstRank(scope, level, cp) for scope, (level, cp) in levels_and_cps.items()
     )
-
-
-# A ranking takes tens of milliseconds, and changes only with its arguments. The
-# cache has room for the rankings of a wanted list of several hundred Pokémon.
-@functools.lru_cache(maxsize=4096)
-def compute_first_spread(base_stats, cp_multipliers, league, level_bonus):
-    """Return the IVs, level and CP of a Pokémon's rank 1 in a league."""
-    ranks_df = pvp_ranks_m.rank_iv_spreads(
-        base_stats,
-        dict(cp_multipliers),
-        league.value,
-        pvp_ranks_m.find_reachable_levels(level_bonus),
-    )
-    first_row = ranks_df.iloc[0]
-    return first_row["IVs"], float(first_row["Level"]), int(first_row["CP"])

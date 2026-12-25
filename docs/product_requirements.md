@@ -49,6 +49,7 @@ The design is in [spawn_watch.md](spawn_watch.md).
 - While turned on, the application receives the messages of chosen channels of a Discord server the user is a member of, through the user's own account and within Discord's rules, and sends a Discord message for each one announcing a wanted spawn, once.
 - What is wanted is a list the user makes by hand: hundos, and rank 1 IVs for a PvP league, each for a given Pokémon, spawning as itself or as a pre-evolution. Choosing a Pokémon shows its whole evolutionary line, with what is already wanted of it.
 - An item of the list can be paused, and limited to a minimum level and to a gender; neither limit is set by default.
+- A league whose rank 1 for a Pokémon is the hundo is not offered for it: a hundo of each Pokémon is looked for anyway.
 - Other sources of such messages can be added.
 
 The design is in [discord_watch.md](discord_watch.md).

@@ -16,13 +16,13 @@ The access token this gives expires after some days. The watch then asks for a n
 
 ## The wanted list
 
-The list is made by hand, and independent of the shundo hunt list. An item is a catalog entry and the IVs wanted for it: hundo, or rank 1 in the Little Cup, the Great League or the Ultra League. The Little Cup is offered for every Pokémon, evolved ones included, since some of the game's special cups share its CP cap and admit them. An item can be paused, and can carry a minimum level and a gender, which apply to the Pokémon spawning.
+The list is made by hand, and independent of the shundo hunt list. An item is a catalog entry and the IVs wanted for it: hundo, or rank 1 in the Little Cup, the Great League or the Ultra League. The Little Cup is offered for every Pokémon, evolved ones included, since some of the game's special cups share its CP cap and admit them. A league is not offered for a Pokémon whose rank 1 there is the hundo, with a best buddy's bonus as without: one too weak to reach the league's CP cap, for which the hundo item is enough. An item can be paused, and can carry a minimum level and a gender, which apply to the Pokémon spawning.
 
 An entry on the list is also looked for among its pre-evolutions:
 
-- A hundo spawn is matched to the items of its own entry and of every entry it evolves into.
+- A hundo spawn is matched to the hundo items of its own entry and of every entry it evolves into, and to no rank 1 item.
 - A rank 1 is matched to every item of its own entry and of the entries it evolves into whose rank 1 spread is the spawn's, whatever the message announces and in any channel. The rank 1 spreads come from the application's own ranking (see [pvp_ranks.md](pvp_ranks.md)), without a level bonus and with a best buddy's. The alert gives the level and CP of each, and says when a spread is rank 1 only `as best buddy`, or only `without best buddy`. A rank 1 reached at a level below the spawn's is out of its reach, and is left out.
-- A rank 1 the message announces and the application does not find, for an evolution or base stats missing from the catalog, is alerted too, marked `as announced`, since the messages do not tell whether they count a best buddy's bonus.
+- A rank 1 the message announces and the application does not find, for base stats missing from the catalog or an evolution the game does not offer (see [data_sources.md](data_sources.md), *Game master*), is alerted too, marked `as announced`, since the messages do not tell whether they count a best buddy's bonus.
 
 The server names a Pokémon in its own way (`Galarian Darumaka`, `Oinkologne Male`), so names are compared by their words, among the entries of the species. A form the message does not tell is the base form, or any form when the species has no base form in the catalog, as for Shellos. A ranked evolution without its form, such as `Darmanitan` for a Galarian Darumaka, is the one the spawn evolves into.
 

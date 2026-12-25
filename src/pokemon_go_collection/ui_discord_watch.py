@@ -117,7 +117,8 @@ def _render_line_choice(db_file_path, catalog, wanted_spawns, chosen_entry):
     st.caption(
         "The Pokémon of its evolutionary line. A wanted one is alerted on when it "
         "spawns itself, or as a Pokémon evolving into it; the minimum level and the "
-        "gender are those of the spawn."
+        "gender are those of the spawn. A league is left out when its rank 1 is the "
+        "hundo."
     )
     line_entry_ids = shundos_m.collect_evolution_lines(
         catalog.evolution_edges, [chosen_entry.entry_id]
@@ -140,6 +141,9 @@ def _render_line_choice(db_file_path, catalog, wanted_spawns, chosen_entry):
     ):
         with column:
             st.markdown(f"**{title}**")
+            if not kind_pairs:
+                st.caption("In every league, the rank 1 is the hundo.")
+                continue
             _render_editor(
                 db_file_path,
                 kind_pairs,

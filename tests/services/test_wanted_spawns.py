@@ -422,23 +422,59 @@ def test_find_first_ranks(
     ] == expected_output
 
 
-def test_match_spawn_finds_every_rank_1_without_an_announcement(cp_multipliers):
-    """Low base stats leave every league's cap out of reach, for which a hundo is rank 1."""
+def test_match_spawn_finds_a_rank_1_without_an_announcement(cp_multipliers):
     catalog = wanted_spawns_m.Catalog(
         (
+            wanted_spawns_m.CatalogEntry("SNORUNT", 361, "Snorunt"),
             wanted_spawns_m.CatalogEntry(
-                "SUNKERN", 191, "Sunkern", base_stats=(60, 60, 100)
+                "FROSLASS", 478, "Froslass", base_stats=(171, 150, 172)
+            ),
+        ),
+        {"SNORUNT": ["FROSLASS"]},
+        cp_multipliers=tuple(cp_multipliers.items()),
+    )
+    matches = wanted_spawns_m.match_spawn(
+        build_spawn("Snorunt", 361, raw_iv="0/15/15"),
+        catalog,
+        build_wanted_spawns("FROSLASS"),
+    )
+    assert [match.iv_target for match in matches] == [GREAT_LEAGUE]
+
+
+def build_wanted_spawns(entry_id):
+    """Return the wanted list holding every IV target of an entry."""
+    return {
+        (entry_id, iv_target): wanted_spawns_m.WantedSpawn(entry_id, iv_target)
+        for iv_target in wanted_spawns_m.IvTarget
+    }
+
+
+def test_match_spawn_keeps_a_hundo_to_the_hundo_items(cp_multipliers):
+    matches = wanted_spawns_m.match_spawn(
+        build_spawn("Sunkern", 191),
+        build_weak_catalog(cp_multipliers),
+        build_wanted_spawns("SUNKERN"),
+    )
+    assert [match.iv_target for match in matches] == [HUNDO]
+
+
+def build_weak_catalog(cp_multipliers):
+    """Return a catalog whose one Pokémon reaches the Little Cup's CP cap alone."""
+    return wanted_spawns_m.Catalog(
+        (
+            wanted_spawns_m.CatalogEntry(
+                "SUNKERN", 191, "Sunkern", base_stats=(75, 75, 120)
             ),
         ),
         {},
         cp_multipliers=tuple(cp_multipliers.items()),
     )
-    matches = wanted_spawns_m.match_spawn(
-        build_spawn("Sunkern", 191),
-        catalog,
-        {
-            ("SUNKERN", iv_target): wanted_spawns_m.WantedSpawn("SUNKERN", iv_target)
-            for iv_target in (HUNDO, GREAT_LEAGUE, ULTRA_LEAGUE)
-        },
+
+
+def test_find_line_iv_targets_leaves_out_the_leagues_whose_rank_1_is_the_hundo(
+    cp_multipliers,
+):
+    pairs = wanted_spawns_m.find_line_iv_targets(
+        build_weak_catalog(cp_multipliers), {"SUNKERN"}
     )
-    assert [match.iv_target for match in matches] == [HUNDO, GREAT_LEAGUE, ULTRA_LEAGUE]
+    assert [iv_target for _, iv_target in pairs] == [HUNDO, LITTLE_CUP]

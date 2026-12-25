@@ -93,6 +93,8 @@ class WantedMatch:
     iv_target: IvTarget
     # Empty for a hundo.
     first_ranks: tuple[FirstRank, ...] = ()
+    # False when the message leaves open which form of its species the spawn is.
+    is_form_known: bool = True
 
 
 def load_catalog(db_file_path):
@@ -254,6 +256,7 @@ def match_spawn(spawn, catalog, wanted_spawns):
     reachable_entry_ids = find_reachable_entry_ids(
         catalog.evolution_edges, [entry.entry_id for entry in spawned_entries]
     )
+    is_form_known = len(spawned_entries) == 1
     announced_ranks = {
         (entry.entry_id, PVP_IV_TARGETS[league_rank.league]): league_rank
         for league_rank in spawn.league_ranks
@@ -269,7 +272,9 @@ def match_spawn(spawn, catalog, wanted_spawns):
         entry = entries_by_id[entry_id]
         if iv_target == IvTarget.HUNDO:
             if spawn.raw_iv == HUNDO_RAW_IV and entry_id in reachable_entry_ids:
-                matches.append(WantedMatch(entry, iv_target))
+                matches.append(
+                    WantedMatch(entry, iv_target, is_form_known=is_form_known)
+                )
             continue
         if spawn.raw_iv == HUNDO_RAW_IV:
             continue
@@ -284,7 +289,14 @@ def match_spawn(spawn, catalog, wanted_spawns):
                 FirstRank(RankScope.ANNOUNCED, announced_rank.level, announced_rank.cp),
             )
         if first_ranks:
-            matches.append(WantedMatch(entry, iv_target, first_ranks=first_ranks))
+            matches.append(
+                WantedMatch(
+                    entry,
+                    iv_target,
+                    first_ranks=first_ranks,
+                    is_form_known=is_form_known,
+                )
+            )
     return matches
 
 

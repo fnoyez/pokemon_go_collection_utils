@@ -478,3 +478,24 @@ def test_find_line_iv_targets_leaves_out_the_leagues_whose_rank_1_is_the_hundo(
         build_weak_catalog(cp_multipliers), {"SUNKERN"}
     )
     assert [iv_target for _, iv_target in pairs] == [HUNDO, LITTLE_CUP]
+
+
+@pytest.mark.parametrize(
+    "pokemon_name,dex_number,expected_output",
+    [
+        pytest.param("Shellos", 422, False, id="form-not-told"),
+        pytest.param("Shellos (West Sea)", 422, True, id="form-told"),
+        pytest.param("Darumaka", 554, True, id="base-form"),
+    ],
+)
+def test_match_spawn_tells_whether_the_form_is_known(
+    pokemon_name, dex_number, expected_output
+):
+    wanted_spawns = {
+        **build_wanted_spawns("SHELLOS_WEST_SEA"),
+        **build_wanted_spawns("DARUMAKA"),
+    }
+    (match,) = wanted_spawns_m.match_spawn(
+        build_spawn(pokemon_name, dex_number), CATALOG, wanted_spawns
+    )
+    assert match.is_form_known == expected_output

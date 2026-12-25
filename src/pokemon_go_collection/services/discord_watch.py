@@ -283,7 +283,7 @@ def handle_message(
     )
     record_alert(db_file_path, spawn, matches, now)
     delete_old_alerts(db_file_path, now)
-    logger.info(f"Alerted: {spawn.pokemon_name}, {build_reason(matches)}")
+    logger.info(f"Alerted: {spawn.pokemon_name}, {build_reason(spawn, matches)}")
 
 
 def is_expired(
@@ -321,7 +321,7 @@ def build_alert_message(spawn, matches, now):
         level_parts.append(spawn.gender.value)
     parts = [
         f"**{spawn.pokemon_name}** {spawn.raw_iv}",
-        build_reason(matches),
+        build_reason(spawn, matches),
         f"CP {spawn.cp}",
         " ".join(level_parts),
         spawn.location,
@@ -337,15 +337,28 @@ def build_alert_message(spawn, matches, now):
     return " · ".join(parts)
 
 
-def build_reason(matches):
+def build_reason(spawn, matches):
     """Return what makes a spawn wanted: `Hundo for Metagross`, with a rank 1's level and CP."""
     reasons = []
     for match in matches:
-        reason = f"{wanted_spawns_m.IV_TARGET_LABELS[match.iv_target]} for {match.entry.name}"
+        target_label = wanted_spawns_m.IV_TARGET_LABELS[match.iv_target]
+        reason = f"{target_label} for {_build_match_name(spawn, match)}"
         if match.first_ranks:
             reason += f" ({'; '.join(map(_build_rank_text, match.first_ranks))})"
-        reasons.append(reason)
+        # The forms a spawn may be of have the same name when it is not known.
+        if reason not in reasons:
+            reasons.append(reason)
     return ", ".join(reasons)
+
+
+def _build_match_name(spawn, match):
+    species_name, _, form_label = match.entry.name.partition(" (")
+    if match.is_form_known or not form_label:
+        return match.entry.name
+    # The message may tell a part of the form: `Paldean Tauros`.
+    if match.entry.dex_number == spawn.dex_number:
+        species_name = spawn.pokemon_name
+    return f"{species_name} (form not known)"
 
 
 def _build_rank_text(first_rank):
@@ -368,7 +381,7 @@ def record_alert(db_file_path, spawn, matches, alert_time):
             (
                 spawn.message_id,
                 spawn.pokemon_name,
-                build_reason(matches),
+                build_reason(spawn, matches),
                 spawn.raw_iv,
                 spawn.cp,
                 spawn.level,

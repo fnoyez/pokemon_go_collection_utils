@@ -13,10 +13,15 @@ from pokemon_go_collection.services import discord_watch as discord_watch_m
 from pokemon_go_collection.services import wanted_spawns as wanted_spawns_m
 from pokemon_go_collection.sources import discord as discord_m
 from pokemon_go_collection.sources import discord_rpc as discord_rpc_m
+from pokemon_go_collection.sources import pokedex100 as pokedex100_m
 
 WEBHOOK_URL = "https://discord.com/api/webhooks/1/token"
 CHANNEL_ID = "283442329509953537"
 OTHER_CHANNEL_ID = "717790953393487912"
+SHELLOS_MESSAGE_CONTENT = (
+    ":flag_mx: ***Shellos*** <a:422:396708403054903298> IV100 (A15/D15/S15) "
+    "**CP446** **L16** (DSP in 20m) - *Coyoacan, Mexico City*"
+)
 
 
 @pytest.fixture
@@ -151,6 +156,28 @@ def get_build_reason_test_data():
             ),
         },
         {
+            "id": "form-not-known",
+            "matches": [
+                wanted_spawns_m.WantedMatch(
+                    wanted_spawns_m.CatalogEntry(
+                        f"FORM_{form_label}", dex_number, name
+                    ),
+                    wanted_spawns_m.IvTarget.HUNDO,
+                    is_form_known=False,
+                )
+                for form_label, dex_number, name in (
+                    ("EAST", 422, "Shellos (East Sea)"),
+                    ("WEST", 422, "Shellos (West Sea)"),
+                    ("EVOLVED_EAST", 423, "Gastrodon (East Sea)"),
+                    ("EVOLVED_WEST", 423, "Gastrodon (West Sea)"),
+                )
+            ],
+            "expected_output": (
+                "Hundo for Shellos (form not known), "
+                "Hundo for Gastrodon (form not known)"
+            ),
+        },
+        {
             "id": "two-levels",
             "matches": [
                 wanted_spawns_m.WantedMatch(
@@ -176,7 +203,10 @@ def get_build_reason_test_data():
 
 @pytest.mark.parametrize("matches,expected_output", get_build_reason_test_data())
 def test_build_reason(matches, expected_output):
-    assert discord_watch_m.build_reason(matches) == expected_output
+    spawn = pokedex100_m.parse_spawn_message(
+        build_message(content=SHELLOS_MESSAGE_CONTENT)
+    )
+    assert discord_watch_m.build_reason(spawn, matches) == expected_output
 
 
 def test_handle_message_leaves_out_a_spawn_about_to_leave(cfg, status, posted_messages):

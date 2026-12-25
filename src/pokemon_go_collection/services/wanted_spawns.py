@@ -251,7 +251,7 @@ def match_spawn(spawn, catalog, wanted_spawns):
     spawned_entries = (
         find_named_entries(spawn.pokemon_name, species_entries) or species_entries
     )
-    reachable_entry_ids = _find_reachable_entry_ids(
+    reachable_entry_ids = find_reachable_entry_ids(
         catalog.evolution_edges, [entry.entry_id for entry in spawned_entries]
     )
     announced_ranks = {
@@ -359,7 +359,7 @@ def _select_base_entries(species_entries):
     ] or species_entries
 
 
-def _find_reachable_entry_ids(evolution_edges, entry_ids):
+def find_reachable_entry_ids(evolution_edges, entry_ids):
     """Return `entry_ids` with every entry they evolve into, directly or not."""
     reachable_entry_ids = set()
     pending_entry_ids = list(entry_ids)

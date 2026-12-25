@@ -30,6 +30,7 @@
 - `src/pokemon_go_collection/cli.py` — the CLI entry points.
 - `scripts/seed_national_dex.py` — writes `data/national_dex.csv` from PokeAPI.
 - `scripts/report_costume_catalog.py` — builds the costumed Pokémon and reports how the sources cover them, as [costumes.md](costumes.md), *Maintaining the matches*, describes.
+- `scripts/import_pokedex100_notifications.py` — adds the notifications configured on the Pokedex100 server to the Discord watch's wanted list.
 - `scripts/probe_discord_rpc.py` — captures Discord messages, as [discord_watch.md](discord_watch.md), *Storage*, describes.
 - `data/` — the committed reference data: the National Pokédex seed and the hand-maintained overrides.
 

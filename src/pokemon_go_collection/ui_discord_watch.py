@@ -182,6 +182,7 @@ def _render_editor(
     st.data_editor(
         rows,
         key=editor_key,
+        height=compute_table_height(len(rows)),
         hide_index=True,
         num_rows="delete" if is_list else "fixed",
         disabled=["pokemon", "iv_target"],
@@ -206,6 +207,15 @@ def _render_editor(
             editor_key,
         ),
     )
+
+
+def compute_table_height(rows_nb, max_visible_rows_nb=30):
+    """Return the height, in pixels, of a table showing its rows without scrolling.
+
+    One of more than `max_visible_rows_nb` rows shows that many, and scrolls.
+    """
+    # Streamlit's own height of a row, the header being one more, and borders.
+    return 35 * (min(rows_nb, max_visible_rows_nb) + 1) + 2
 
 
 def _save_edits(db_file_path, keys, editor_key):

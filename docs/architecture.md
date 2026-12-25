@@ -17,7 +17,7 @@
 - `src/pokemon_go_collection/db.py` — connection helpers.
 - `src/pokemon_go_collection/migrate.py` and `migrations/` — the migration runner and the schema.
 - `src/pokemon_go_collection/regions.py` — the regions and the National Pokédex numbers each introduced.
-- `src/pokemon_go_collection/sources/` — one module per data source, each turning the source's raw content into plain records: `game_master.py`, `national_dex.py`, `pvpoke.py`, `leekduck.py`, `uicons.py`, `bulbapedia.py`, `masterfile.py`, `overrides.py`, `icons.py`, `pogocoordinates.py`, `discord.py`; `http.py`, the download helper they share.
+- `src/pokemon_go_collection/sources/` — one module per data source, each turning the source's raw content into plain records: `game_master.py`, `national_dex.py`, `pvpoke.py`, `leekduck.py`, `uicons.py`, `bulbapedia.py`, `masterfile.py`, `overrides.py`, `icons.py`, `pogocoordinates.py`, `pokedex100.py`, `discord.py`; `http.py`, the download helper they share.
 - `src/pokemon_go_collection/pvp_ranks.py` — the PvP rank computation of [pvp_ranks.md](pvp_ranks.md), pure functions over base stats and CP multipliers.
 - `src/pokemon_go_collection/catalog.py` — combines the sources' records into catalog entries, ordered and with their statuses, following [catalog.md](catalog.md). Pure functions over records, so it is tested without network or database.
 - `src/pokemon_go_collection/costumes.py` — merges the sources' records into the costumed Pokémon, following [costumes.md](costumes.md); pure functions over records, like `catalog.py`.

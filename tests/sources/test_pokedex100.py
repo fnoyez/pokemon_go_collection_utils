@@ -6,6 +6,7 @@ import pytest
 
 from pokemon_go_collection import pvp_ranks as pvp_ranks_m
 from pokemon_go_collection.sources import pokedex100 as pokedex100_m
+from pokemon_go_collection.sources import spawn_messages as spawn_messages_m
 
 DONOR_EMBED = {
     "type": "rich",
@@ -32,29 +33,30 @@ def build_message(content, embed):
     }
 
 
+def build_time(minute, second=0):
+    return datetime.datetime(
+        2026, 12, 25, 15, minute, second, tzinfo=datetime.timezone.utc
+    )
+
+
 def build_spawn_message(**fields):
     """Build a spawn message of the PvP channel, with the given fields."""
-    return pokedex100_m.SpawnMessage(
+    return spawn_messages_m.SpawnMessage(
         **{
             "message_id": "1586046039360540743",
             "channel_id": "283442329509953537",
             "coordinates_url": "https://coord.pokedex100.com/f.community",
             "donor_coordinates_url": "https://coord.pokedex100.com/v.donor",
+            "post_time": build_time(40),
             "league_ranks": (),
             **fields,
         }
     )
 
 
-def build_despawn_time(minute, second=0):
-    return datetime.datetime(
-        2026, 12, 25, 15, minute, second, tzinfo=datetime.timezone.utc
-    )
-
-
 def get_parse_spawn_message_test_data():
-    male = pokedex100_m.Gender.MALE
-    female = pokedex100_m.Gender.FEMALE
+    male = spawn_messages_m.Gender.MALE
+    female = spawn_messages_m.Gender.FEMALE
     little_cup = pvp_ranks_m.League.LITTLE_CUP
     great_league = pvp_ranks_m.League.GREAT_LEAGUE
     ultra_league = pvp_ranks_m.League.ULTRA_LEAGUE
@@ -73,7 +75,7 @@ def get_parse_spawn_message_test_data():
                 level=9,
                 gender=female,
                 location="San Francisco, California",
-                despawn_time=build_despawn_time(54),
+                despawn_time=build_time(54),
                 coordinates_url=None,
             ),
             "expectation": does_not_raise(),
@@ -92,7 +94,7 @@ def get_parse_spawn_message_test_data():
                 level=21,
                 gender=male,
                 location="Cienega, Los Angeles",
-                despawn_time=build_despawn_time(51, second=12),
+                despawn_time=build_time(51, second=12),
                 coordinates_url=None,
             ),
             "expectation": does_not_raise(),
@@ -111,7 +113,7 @@ def get_parse_spawn_message_test_data():
                 level=24,
                 gender=None,
                 location="Lakewood, California",
-                despawn_time=build_despawn_time(56, second=9),
+                despawn_time=build_time(56, second=9),
                 coordinates_url=None,
             ),
             "expectation": does_not_raise(),
@@ -130,7 +132,7 @@ def get_parse_spawn_message_test_data():
                 level=11,
                 gender=female,
                 location="Saint-Agnan-En-Vercors, Die",
-                despawn_time=build_despawn_time(46),
+                despawn_time=build_time(46),
                 coordinates_url=None,
             ),
             "expectation": does_not_raise(),
@@ -155,6 +157,27 @@ def get_parse_spawn_message_test_data():
             "expectation": does_not_raise(),
         },
         {
+            "id": "regional-form-with-a-letter-after-the-sprite-number",
+            "message": build_message(
+                """
+                :flag_fr: ***Paldean Wooper*** <:194p:1146770314781540372> IV100 (A15/D15/S15) **CP238** **L13** ♀ (DSP in 15m38s) - *L'Aubinette, Montmerac* - Local time: 17:26
+                """,
+                DONOR_EMBED,
+            ),
+            "expected_output": build_spawn_message(
+                pokemon_name="Paldean Wooper",
+                dex_number=194,
+                raw_iv="15/15/15",
+                cp=238,
+                level=13,
+                gender=spawn_messages_m.Gender.FEMALE,
+                location="L'Aubinette, Montmerac",
+                despawn_time=build_time(55, second=38),
+                coordinates_url=None,
+            ),
+            "expectation": does_not_raise(),
+        },
+        {
             "id": "rank-of-an-evolution-with-static-sprite",
             "message": build_message(
                 """
@@ -173,9 +196,9 @@ def get_parse_spawn_message_test_data():
                 level=29,
                 gender=female,
                 location="Somers Town, London",
-                despawn_time=build_despawn_time(59),
+                despawn_time=build_time(59),
                 league_ranks=(
-                    pokedex100_m.LeagueRank(
+                    spawn_messages_m.LeagueRank(
                         ultra_league, rank=1, pokemon_name="Lokix", level=50.5, cp=2499
                     ),
                 ),
@@ -201,9 +224,9 @@ def get_parse_spawn_message_test_data():
                 level=8,
                 gender=female,
                 location="Near Northwest, Harris County",
-                despawn_time=build_despawn_time(53),
+                despawn_time=build_time(53),
                 league_ranks=(
-                    pokedex100_m.LeagueRank(
+                    spawn_messages_m.LeagueRank(
                         great_league,
                         rank=1,
                         pokemon_name="Galarian Darumaka",
@@ -236,12 +259,12 @@ def get_parse_spawn_message_test_data():
                 level=6,
                 gender=male,
                 location="Alexandra, Southwest",
-                despawn_time=build_despawn_time(50),
+                despawn_time=build_time(50),
                 league_ranks=(
-                    pokedex100_m.LeagueRank(
+                    spawn_messages_m.LeagueRank(
                         ultra_league, rank=1, pokemon_name="Flareon", level=31, cp=2498
                     ),
-                    pokedex100_m.LeagueRank(
+                    spawn_messages_m.LeagueRank(
                         great_league, rank=1, pokemon_name="Vaporeon", level=18, cp=1500
                     ),
                 ),
@@ -269,13 +292,47 @@ def get_parse_spawn_message_test_data():
                 level=19,
                 gender=female,
                 location="Lakeland, Montgomery County",
-                despawn_time=build_despawn_time(50),
+                despawn_time=build_time(50),
                 league_ranks=(
-                    pokedex100_m.LeagueRank(
+                    spawn_messages_m.LeagueRank(
                         little_cup, rank=1, pokemon_name="Spearow", level=25, cp=500
                     ),
-                    pokedex100_m.LeagueRank(
+                    spawn_messages_m.LeagueRank(
                         great_league, rank=1, pokemon_name="Fearow", level=28.5, cp=1498
+                    ),
+                ),
+            ),
+            "expectation": does_not_raise(),
+        },
+        {
+            "id": "little-cup-titled-as-a-league",
+            "message": build_message(
+                """
+                    :flag_us: ***Panpour*** <a:515:622083810913419265><a:shiny:622469442395439135> IV64 (A0/D14/S15) **CP309** **L13** ♂ (DSP in 17m) - *Warner Robins, Georgia*
+                    **Little cup League Rank 1**
+                    Evolution:  L21.0 CP499
+                    Cost: Stardust 32800, Candy 32, Candy XL 0
+                    **Great League Rank 1**
+                    Evolution: Simipour L24.0 CP1497
+                    Cost: Stardust 51800, Candy 50, Candy XL 0
+                """,
+                COMMUNITY_EMBED,
+            ),
+            "expected_output": build_spawn_message(
+                pokemon_name="Panpour",
+                dex_number=515,
+                raw_iv="0/14/15",
+                cp=309,
+                level=13,
+                gender=spawn_messages_m.Gender.MALE,
+                location="Warner Robins, Georgia",
+                despawn_time=build_time(57),
+                league_ranks=(
+                    spawn_messages_m.LeagueRank(
+                        little_cup, rank=1, pokemon_name="Panpour", level=21, cp=499
+                    ),
+                    spawn_messages_m.LeagueRank(
+                        great_league, rank=1, pokemon_name="Simipour", level=24, cp=1497
                     ),
                 ),
             ),
@@ -306,19 +363,19 @@ def get_parse_spawn_message_test_data():
                 level=4,
                 gender=None,
                 location="Ville-Marie, Montreal",
-                despawn_time=build_despawn_time(49),
+                despawn_time=build_time(49),
                 league_ranks=(
-                    pokedex100_m.LeagueRank(
+                    spawn_messages_m.LeagueRank(
                         great_league, rank=1, pokemon_name="Porygon2", level=21, cp=1500
                     ),
-                    pokedex100_m.LeagueRank(
+                    spawn_messages_m.LeagueRank(
                         great_league,
                         rank=3,
                         pokemon_name="Porygon-Z",
                         level=17,
                         cp=1500,
                     ),
-                    pokedex100_m.LeagueRank(
+                    spawn_messages_m.LeagueRank(
                         great_league,
                         rank=1,
                         pokemon_name="Wormadam (Plant Cloak)",
@@ -333,7 +390,7 @@ def get_parse_spawn_message_test_data():
             "id": "other-message-raises",
             "message": build_message("Welcome to the server!", DONOR_EMBED),
             "expected_output": None,
-            "expectation": pytest.raises(pokedex100_m.SpawnMessageFormatError),
+            "expectation": pytest.raises(spawn_messages_m.SpawnMessageFormatError),
         },
         {
             "id": "unreadable-rank-raises",
@@ -346,7 +403,7 @@ def get_parse_spawn_message_test_data():
                 COMMUNITY_EMBED,
             ),
             "expected_output": None,
-            "expectation": pytest.raises(pokedex100_m.SpawnMessageFormatError),
+            "expectation": pytest.raises(spawn_messages_m.SpawnMessageFormatError),
         },
         {
             "id": "unknown-league-raises",
@@ -359,7 +416,7 @@ def get_parse_spawn_message_test_data():
                 COMMUNITY_EMBED,
             ),
             "expected_output": None,
-            "expectation": pytest.raises(pokedex100_m.SpawnMessageFormatError),
+            "expectation": pytest.raises(spawn_messages_m.SpawnMessageFormatError),
         },
     ]
 

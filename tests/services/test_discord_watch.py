@@ -1,0 +1,275 @@
+import datetime
+import types
+import urllib.error
+from contextlib import nullcontext as does_not_raise
+from unittest.mock import patch
+
+import pytest
+
+from pokemon_go_collection import db as db_m
+from pokemon_go_collection import migrate as migrate_m
+from pokemon_go_collection import secret_files as secret_files_m
+from pokemon_go_collection.services import discord_watch as discord_watch_m
+from pokemon_go_collection.services import wanted_spawns as wanted_spawns_m
+from pokemon_go_collection.sources import discord as discord_m
+from pokemon_go_collection.sources import discord_rpc as discord_rpc_m
+
+WEBHOOK_URL = "https://discord.com/api/webhooks/1/token"
+CHANNEL_ID = "283442329509953537"
+OTHER_CHANNEL_ID = "717790953393487912"
+
+
+@pytest.fixture
+def cfg(tmp_path):
+    """A watch turned on for one channel, looking for the hundo Metagross."""
+    cfg = types.SimpleNamespace(
+        db_file_path=tmp_path / "collection.sqlite",
+        discord_webhook_url_file_path=tmp_path / "secrets" / "webhook",
+        discord_rpc_access_token_file_path=tmp_path / "secrets" / "token",
+    )
+    migrate_m.init_db(cfg.db_file_path)
+    with db_m.db_conn(cfg.db_file_path) as conn:
+        conn.executemany(
+            """
+            INSERT INTO pokemon_entry (
+              entry_id, dex_number, name, form_ids, region, is_variant,
+              display_order, is_released
+            )
+            VALUES (?, ?, ?, '[]', 'Hoenn', 0, ?, 1)
+            """,
+            [("BELDUM", 374, "Beldum", 1), ("METAGROSS", 376, "Metagross", 2)],
+        )
+        conn.execute(
+            """
+            INSERT INTO pokemon_evolution (source_entry_id, target_entry_id)
+            VALUES ('BELDUM', 'METAGROSS')
+            """
+        )
+    wanted_spawns_m.save_wanted_spawn(
+        cfg.db_file_path,
+        wanted_spawns_m.WantedSpawn("METAGROSS", wanted_spawns_m.IvTarget.HUNDO),
+    )
+    secret_files_m.write_secret(cfg.discord_webhook_url_file_path, WEBHOOK_URL)
+    discord_watch_m.save_client_id(cfg.db_file_path, "1586043677501817034")
+    discord_watch_m.add_channel(cfg.db_file_path, CHANNEL_ID)
+    discord_watch_m.save_is_enabled(cfg.db_file_path, True)
+    return cfg
+
+
+@pytest.fixture
+def status():
+    return discord_watch_m.DiscordWatchStatus()
+
+
+@pytest.fixture
+def posted_messages():
+    """The messages the watch posts, which are not sent."""
+    messages = []
+    with patch.object(
+        discord_m,
+        "post_webhook_message",
+        side_effect=lambda webhook_url, content: messages.append(content),
+    ):
+        yield messages
+
+
+def test_handle_message_alerts_once(cfg, status, posted_messages):
+    message = build_message()
+    for _ in range(2):
+        discord_watch_m.handle_message(cfg.db_file_path, WEBHOOK_URL, status, message)
+
+    assert posted_messages == [
+        "**Beldum** 15/15/15 · Hundo for Metagross · CP 446 · L16 · "
+        "Coyoacan, Mexico City · 20 min left · "
+        "[donor coordinates](<https://coord.example/v.1>)"
+    ]
+    (alert,) = discord_watch_m.load_recent_alerts(cfg.db_file_path)
+    assert (alert["name"], alert["reason"]) == ("Beldum", "Hundo for Metagross")
+
+
+def build_message(message_id="1", minutes_left_nb=20, content=None):
+    if content is None:
+        content = (
+            ":flag_mx: ***Beldum*** <a:374:396708403054903298> IV100 (A15/D15/S15) "
+            f"**CP446** **L16** (DSP in {minutes_left_nb}m30s) - *Coyoacan, Mexico City*"
+        )
+    return {
+        "id": message_id,
+        "channel_id": CHANNEL_ID,
+        "content": content,
+        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "embeds": [
+            {"title": "Click for Donor coord", "url": "https://coord.example/v.1"}
+        ],
+    }
+
+
+def test_handle_message_leaves_out_a_spawn_about_to_leave(cfg, status, posted_messages):
+    discord_watch_m.handle_message(
+        cfg.db_file_path, WEBHOOK_URL, status, build_message(minutes_left_nb=0)
+    )
+    assert posted_messages == []
+
+
+def test_handle_message_does_not_record_an_alert_not_sent(cfg, status):
+    with (
+        patch.object(
+            discord_m,
+            "post_webhook_message",
+            side_effect=urllib.error.URLError("no network"),
+        ),
+        pytest.raises(urllib.error.URLError),
+    ):
+        discord_watch_m.handle_message(
+            cfg.db_file_path, WEBHOOK_URL, status, build_message()
+        )
+    assert discord_watch_m.load_recent_alerts(cfg.db_file_path) == []
+
+
+def test_handle_message_reports_a_changed_format_once(cfg, status, posted_messages):
+    for message_index in range(15):
+        discord_watch_m.handle_message(
+            cfg.db_file_path,
+            WEBHOOK_URL,
+            status,
+            build_message(message_id=str(message_index), content="A new format"),
+        )
+    assert len(posted_messages) == 1
+    assert "could not read the last 10 messages" in posted_messages[0]
+    assert status.unreadable_messages_nb == 15
+
+
+class FakeConnection:
+    """The Discord client's side of a session: its answers, then its events."""
+
+    def __init__(self, recent_messages, events, refused_channel_ids=()):
+        self._recent_messages = recent_messages
+        self._events = list(events)
+        self._refused_channel_ids = refused_channel_ids
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exception_info):
+        pass
+
+    def request(self, command, args, event=None):
+        if args["channel_id"] in self._refused_channel_ids:
+            raise discord_rpc_m.RpcError(f"{command} refused", code=4005)
+        return {"name": "hundos", "messages": self._recent_messages}
+
+    def receive_event(self, timeout_duration=None):
+        event = self._events.pop(0)
+        if isinstance(event, Exception):
+            raise event
+        return event
+
+
+def test_loop_alerts_on_missed_then_new_messages(cfg, status, posted_messages):
+    discord_watch_m.add_channel(cfg.db_file_path, OTHER_CHANNEL_ID)
+    connection = FakeConnection(
+        [build_message(message_id="1")],
+        [
+            None,
+            {
+                "evt": "MESSAGE_CREATE",
+                "data": {"message": build_message(message_id="2")},
+            },
+            discord_rpc_m.RpcError("Connection closed by Discord"),
+        ],
+        refused_channel_ids=(OTHER_CHANNEL_ID,),
+    )
+
+    wait_durations = run_loop_once(cfg, status, connection)
+
+    assert len(posted_messages) == 2
+    assert status.state == discord_watch_m.WatchState.DISCONNECTED
+    assert list(status.channel_errors) == [OTHER_CHANNEL_ID]
+    assert wait_durations == [30]
+    config = discord_watch_m.load_watch_config(cfg.db_file_path)
+    assert config.channel_names == {CHANNEL_ID: "hundos", OTHER_CHANNEL_ID: None}
+
+
+def run_loop_once(cfg, status, connection, log_in_error=None):
+    """Run the watch until it waits before a new attempt, then stop it."""
+    stop_event = types.SimpleNamespace(is_set=lambda: is_stopped[0])
+    is_stopped = [False]
+    wait_durations = []
+
+    def stop(duration):
+        wait_durations.append(duration)
+        is_stopped[0] = True
+
+    with (
+        patch.object(discord_rpc_m, "find_socket_path"),
+        patch.object(discord_rpc_m, "RpcConnection", return_value=connection),
+        patch.object(discord_rpc_m, "log_in", side_effect=log_in_error),
+        patch.object(status.wake_event, "wait", side_effect=stop),
+    ):
+        discord_watch_m.run_discord_watch_loop(cfg, status, stop_event)
+    return wait_durations
+
+
+def test_loop_waits_for_the_user_after_a_refused_authorization(
+    cfg, status, posted_messages
+):
+    wait_durations = run_loop_once(
+        cfg,
+        status,
+        FakeConnection([], []),
+        log_in_error=discord_rpc_m.RpcAuthorizationError("access denied"),
+    )
+    assert status.state == discord_watch_m.WatchState.NOT_AUTHORIZED
+    assert wait_durations == [None]
+
+
+def test_loop_tells_the_missing_settings(cfg, status):
+    discord_watch_m.delete_channel(cfg.db_file_path, CHANNEL_ID)
+    run_loop_once(cfg, status, None)
+    assert status.state == discord_watch_m.WatchState.INCOMPLETE
+    assert status.note == "Missing: a channel"
+
+
+def get_parse_channel_reference_test_data():
+    test_cases = [
+        {
+            "id": "link",
+            "channel_reference": (
+                f"https://discord.com/channels/252776251708801024/{CHANNEL_ID}"
+            ),
+            "expected_output": CHANNEL_ID,
+            "expectation": does_not_raise(),
+        },
+        {
+            "id": "identifier",
+            "channel_reference": f" {CHANNEL_ID} ",
+            "expected_output": CHANNEL_ID,
+            "expectation": does_not_raise(),
+        },
+        {
+            "id": "name-raises",
+            "channel_reference": "#hundos",
+            "expected_output": None,
+            "expectation": pytest.raises(ValueError),
+        },
+    ]
+
+    return [
+        pytest.param(
+            test_case["channel_reference"],
+            test_case["expected_output"],
+            test_case["expectation"],
+            id=test_case["id"],
+        )
+        for test_case in test_cases
+    ]
+
+
+@pytest.mark.parametrize(
+    "channel_reference,expected_output,expectation",
+    get_parse_channel_reference_test_data(),
+)
+def test_parse_channel_reference(channel_reference, expected_output, expectation):
+    with expectation:
+        actual_output = discord_watch_m.parse_channel_reference(channel_reference)
+        assert actual_output == expected_output

@@ -6,17 +6,17 @@ in the leagues, for itself or for one of its evolutions. The links to the
 coordinates are in the message's embed.
 """
 
-import dataclasses
 import datetime
-import enum
 import re
 
 from pokemon_go_collection import pvp_ranks as pvp_ranks_m
+from pokemon_go_collection.sources import spawn_messages as spawn_messages_m
 
+# In lowercase: the messages write `Little cup League`.
 _LEAGUES = {
-    "Little Cup": pvp_ranks_m.League.LITTLE_CUP,
-    "Great League": pvp_ranks_m.League.GREAT_LEAGUE,
-    "Ultra League": pvp_ranks_m.League.ULTRA_LEAGUE,
+    "little cup": pvp_ranks_m.League.LITTLE_CUP,
+    "great": pvp_ranks_m.League.GREAT_LEAGUE,
+    "ultra": pvp_ranks_m.League.ULTRA_LEAGUE,
 }
 
 # The patterns below apply to a text whose `*`, which Discord formats it by,
@@ -36,8 +36,8 @@ _SPAWN_PATTERN = re.compile(
     re.VERBOSE,
 )
 # A sprite is named by the Pokédex number, with an affix for some forms: `96`,
-# `07`, `g_554` for a Galarian form, `412_sandy`.
-_DEX_NUMBER_PATTERN = re.compile(r"(?:^|_)(\d+)(?:_|$)")
+# `07`, `g_554` for a Galarian form, `194p` for a Paldean one, `412_sandy`.
+_DEX_NUMBER_PATTERN = re.compile(r"\d+")
 _TIME_LEFT_PATTERN = re.compile(
     r"\(DSP in (?:(?P<hours>\d+)h)?(?:(?P<minutes>\d+)m)?(?:(?P<seconds>\d+)s)?\)"
 )
@@ -48,7 +48,7 @@ _RANK_TITLE_PATTERN = re.compile(r"\bRank \d+")
 # The name is empty when the rank is that of the spawned Pokémon itself.
 _RANK_PATTERN = re.compile(
     r"""
-    ^(?P<league>\w+\ \w+)\ Rank\ (?P<rank>\d+)\s*
+    ^(?P<league>\w+(?:\ [Cc]up)?)(?:\ League)?\ Rank\ (?P<rank>\d+)\s*
     (?:Evolution:)?[ ]*
     (?P<name>.*?)\s*
     L(?P<level>\d+(?:\.\d+)?)\s+CP(?P<cp>\d+)
@@ -56,53 +56,6 @@ _RANK_PATTERN = re.compile(
     re.VERBOSE | re.MULTILINE,
 )
 _LINK_PATTERN = re.compile(r"\[(?P<label>[^]]+)\]\((?P<url>[^)]+)\)")
-
-
-class SpawnMessageFormatError(ValueError):
-    """A message does not have the format of a spawn message."""
-
-
-class Gender(enum.Enum):
-    """A gender, valued by its symbol in the messages."""
-
-    MALE = "♂"
-    FEMALE = "♀"
-
-
-@dataclasses.dataclass(frozen=True)
-class LeagueRank:
-    """The rank of the spawn's IVs in a league, for itself or an evolution of it."""
-
-    league: pvp_ranks_m.League
-    rank: int
-    # The Pokémon ranked, as the message names it. A regional form may be named
-    # by its species alone: `Darmanitan`, for a Galarian Darumaka.
-    pokemon_name: str
-    # The level and CP the ranked Pokémon is to be powered up to.
-    level: float
-    cp: int
-
-
-@dataclasses.dataclass(frozen=True)
-class SpawnMessage:
-    message_id: str
-    channel_id: str
-    pokemon_name: str
-    dex_number: int
-    raw_iv: str
-    cp: int
-    level: int
-    # None for a genderless Pokémon.
-    gender: Gender | None
-    location: str
-    # None when the message does not tell the time left.
-    despawn_time: datetime.datetime | None
-    # The link open to every member, and the one for the server's donors. A
-    # channel may give the latter alone.
-    coordinates_url: str | None
-    donor_coordinates_url: str | None
-    # Empty outside the PvP channels.
-    league_ranks: tuple[LeagueRank, ...]
 
 
 def parse_spawn_message(message):
@@ -114,11 +67,13 @@ def parse_spawn_message(message):
     spawn_line = text.partition("\n")[0]
     spawn_match = _SPAWN_PATTERN.match(spawn_line)
     if spawn_match is None:
-        raise SpawnMessageFormatError(f"Not a spawn: {spawn_line!r}")
+        raise spawn_messages_m.SpawnMessageFormatError(f"Not a spawn: {spawn_line!r}")
     dex_number_match = _DEX_NUMBER_PATTERN.search(spawn_match["sprite_name"])
     location_match = _LOCATION_PATTERN.search(spawn_match["details"])
     if dex_number_match is None or location_match is None:
-        raise SpawnMessageFormatError(f"Incomplete spawn: {spawn_line!r}")
+        raise spawn_messages_m.SpawnMessageFormatError(
+            f"Incomplete spawn: {spawn_line!r}"
+        )
 
     pokemon_name = " ".join(spawn_match["name"].split())
     ivs = (
@@ -128,19 +83,21 @@ def parse_spawn_message(message):
     )
     gender_symbol = spawn_match["gender"]
     coordinates_url, donor_coordinates_url = _find_coordinates_urls(message["embeds"])
-    return SpawnMessage(
+    post_time = datetime.datetime.fromisoformat(message["timestamp"])
+    return spawn_messages_m.SpawnMessage(
         message_id=message["id"],
         channel_id=message["channel_id"],
         pokemon_name=pokemon_name,
-        dex_number=int(dex_number_match[1]),
+        dex_number=int(dex_number_match[0]),
         raw_iv="/".join(ivs),
         cp=int(spawn_match["cp"]),
         level=int(spawn_match["level"]),
-        gender=None if gender_symbol is None else Gender(gender_symbol),
-        location=location_match["location"],
-        despawn_time=_compute_despawn_time(
-            message["timestamp"], spawn_match["details"]
+        gender=(
+            None if gender_symbol is None else spawn_messages_m.Gender(gender_symbol)
         ),
+        location=location_match["location"],
+        post_time=post_time,
+        despawn_time=_compute_despawn_time(post_time, spawn_match["details"]),
         coordinates_url=coordinates_url,
         donor_coordinates_url=donor_coordinates_url,
         league_ranks=_parse_league_ranks(pokemon_name, text),
@@ -165,30 +122,35 @@ def _find_coordinates_urls(embeds):
     return coordinates_url, donor_coordinates_url
 
 
-def _compute_despawn_time(timestamp, details):
-    """Return when a spawn posted at `timestamp` despawns, or None if not told."""
+def _compute_despawn_time(post_time, details):
+    """Return when a spawn posted at `post_time` despawns, or None if not told."""
     match = _TIME_LEFT_PATTERN.search(details)
     if match is None:
         return None
     time_left_duration = datetime.timedelta(
         **{unit: int(value) for unit, value in match.groupdict(default="0").items()}
     )
-    return datetime.datetime.fromisoformat(timestamp) + time_left_duration
+    return post_time + time_left_duration
 
 
 def _parse_league_ranks(spawn_pokemon_name, text):
     matches = list(_RANK_PATTERN.finditer(text))
     # A rank left unread would be a wanted Pokémon silently missed.
     if len(matches) != len(_RANK_TITLE_PATTERN.findall(text)):
-        raise SpawnMessageFormatError(f"Unreadable league rank: {text!r}")
+        raise spawn_messages_m.SpawnMessageFormatError(
+            f"Unreadable league rank: {text!r}"
+        )
 
     league_ranks = []
     for match in matches:
-        if match["league"] not in _LEAGUES:
-            raise SpawnMessageFormatError(f"Unknown league: {match['league']!r}")
+        league_name = match["league"].lower()
+        if league_name not in _LEAGUES:
+            raise spawn_messages_m.SpawnMessageFormatError(
+                f"Unknown league: {match['league']!r}"
+            )
         league_ranks.append(
-            LeagueRank(
-                league=_LEAGUES[match["league"]],
+            spawn_messages_m.LeagueRank(
+                league=_LEAGUES[league_name],
                 rank=int(match["rank"]),
                 pokemon_name=match["name"] or spawn_pokemon_name,
                 level=float(match["level"]),

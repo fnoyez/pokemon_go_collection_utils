@@ -6,10 +6,12 @@ import streamlit as st
 
 from pokemon_go_collection import config as config_m
 from pokemon_go_collection import migrate as migrate_m
+from pokemon_go_collection import ui_discord_watch as ui_discord_watch_m
 from pokemon_go_collection import ui_pvp_ranks as ui_pvp_ranks_m
 from pokemon_go_collection import ui_shundos as ui_shundos_m
 from pokemon_go_collection import ui_spawn_watch as ui_spawn_watch_m
 from pokemon_go_collection.services import backups as backups_m
+from pokemon_go_collection.services import discord_watch as discord_watch_m
 from pokemon_go_collection.services import refresh as refresh_m
 from pokemon_go_collection.services import spawn_watch as spawn_watch_m
 
@@ -32,6 +34,7 @@ def main():
 
     backups_m.run_auto_backup(cfg.db_file_path, cfg.backup_folder_path)
     check_lock = _start_spawn_watch(cfg)
+    discord_watch_status = _start_discord_watch(cfg)
     if refresh_m.is_refresh_due(
         cfg.db_file_path,
         cfg.refresh_period_duration,
@@ -43,8 +46,14 @@ def main():
         _render_sidebar(cfg)
 
     st.title("Pokémon GO Collection")
-    shundos_tab, costumed_shundos_tab, spawn_watch_tab, pvp_ranks_tab = st.tabs(
-        ["Shundos", "Costumed shundos", "Spawn watch", "PvP ranks"]
+    (
+        shundos_tab,
+        costumed_shundos_tab,
+        spawn_watch_tab,
+        discord_watch_tab,
+        pvp_ranks_tab,
+    ) = st.tabs(
+        ["Shundos", "Costumed shundos", "Spawn watch", "Discord watch", "PvP ranks"]
     )
     with shundos_tab:
         ui_shundos_m.render_shundos_page(cfg.db_file_path, cfg.icons_folder_path)
@@ -54,6 +63,8 @@ def main():
         )
     with spawn_watch_tab:
         ui_spawn_watch_m.render_spawn_watch_page(cfg, check_lock)
+    with discord_watch_tab:
+        ui_discord_watch_m.render_discord_watch_page(cfg, discord_watch_status)
     with pvp_ranks_tab:
         ui_pvp_ranks_m.render_pvp_ranks_page(cfg.db_file_path)
 
@@ -73,6 +84,20 @@ def _start_spawn_watch(_cfg):
     ).start()
     logger.info("Spawn watch started")
     return check_lock
+
+
+# Started once per server process, as the spawn watch is. The status it returns
+# is written by the watch and read by the tab.
+@st.cache_resource
+def _start_discord_watch(_cfg):
+    status = discord_watch_m.DiscordWatchStatus()
+    threading.Thread(
+        target=discord_watch_m.run_discord_watch_loop,
+        args=(_cfg, status, threading.Event()),
+        name="discord-watch",
+        daemon=True,
+    ).start()
+    return status
 
 
 def _run_refresh(cfg):

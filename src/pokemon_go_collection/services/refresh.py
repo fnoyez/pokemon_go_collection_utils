@@ -228,21 +228,26 @@ def build_costume_match_warnings(costume_catalog):
 def write_catalog(conn, entries, icon_file_names):
     """Replace the catalog rows, keeping each entry's identifier.
 
-    Refuses to drop an entry the collection owns: a form vanishing from the
-    sources is resolved in data/form_overrides.csv, not by losing a record.
+    Refuses to drop an entry the collection owns, or the Discord watch looks
+    for: a form vanishing from the sources is resolved in
+    data/form_overrides.csv, not by losing a record.
     """
     new_entry_ids = {entry.entry_id for entry in entries}
-    owned_rows = conn.execute(
+    kept_rows = conn.execute(
         """
         SELECT entry_id
         FROM shundo
+        UNION
+        SELECT entry_id
+        FROM wanted_spawn
         """
     )
-    owned_entry_ids = {row[0] for row in owned_rows}
-    lost_owned_entry_ids = owned_entry_ids - new_entry_ids
-    if lost_owned_entry_ids:
+    kept_entry_ids = {row[0] for row in kept_rows}
+    lost_kept_entry_ids = kept_entry_ids - new_entry_ids
+    if lost_kept_entry_ids:
         raise CatalogRefreshError(
-            f"The new catalog drops owned entries: {sorted(lost_owned_entry_ids)}"
+            "The new catalog drops owned or wanted entries: "
+            f"{sorted(lost_kept_entry_ids)}"
         )
 
     current_rows = conn.execute(

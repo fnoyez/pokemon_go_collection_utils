@@ -11,12 +11,14 @@ A local application to record and monitor the state of a Pokémon GO collection,
 - [docs/data_sources.md](docs/data_sources.md) — the external sources about Pokémon GO: where each is, how it names a Pokémon, what it holds and lacks.
 - [docs/game_data_extraction.md](docs/game_data_extraction.md) — a plan for reading the game's own files: what they can replace among the sources, what they cannot, and what to check before building it.
 - [docs/spawn_watch.md](docs/spawn_watch.md) — the Discord alerts for shundos spawning now, and how they use pogocoordinates.com.
+- [docs/discord_watch.md](docs/discord_watch.md) — the alerts for the wanted hundos and PvP rank 1 spawns announced on a Discord server, and how to set them up.
 - [docs/pvp_ranks.md](docs/pvp_ranks.md) — the PvP concepts (leagues, stat product, ranks) and the PvP ranks tab.
 
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/).
 - Google Chrome, for logging in to pogocoordinates.com from the Spawn watch tab.
+- The Discord desktop app, for the Discord watch.
 
 ## Running
 

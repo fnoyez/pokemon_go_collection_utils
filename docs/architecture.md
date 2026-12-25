@@ -17,18 +17,20 @@
 - `src/pokemon_go_collection/db.py` — connection helpers.
 - `src/pokemon_go_collection/migrate.py` and `migrations/` — the migration runner and the schema.
 - `src/pokemon_go_collection/regions.py` — the regions and the National Pokédex numbers each introduced.
-- `src/pokemon_go_collection/sources/` — one module per data source, each turning the source's raw content into plain records: `game_master.py`, `national_dex.py`, `pvpoke.py`, `leekduck.py`, `uicons.py`, `bulbapedia.py`, `masterfile.py`, `overrides.py`, `icons.py`, `pogocoordinates.py`, `pokedex100.py`, `discord.py`; `http.py`, the download helper they share.
+- `src/pokemon_go_collection/sources/` — one module per data source, each turning the source's raw content into plain records: `game_master.py`, `national_dex.py`, `pvpoke.py`, `leekduck.py`, `uicons.py`, `bulbapedia.py`, `masterfile.py`, `overrides.py`, `icons.py`, `pogocoordinates.py`, `pokedex100.py`, `discord_rpc.py`, `discord.py`; `spawn_messages.py`, the records of the sources announcing spawns by messages; `http.py`, the download helper they share.
 - `src/pokemon_go_collection/pvp_ranks.py` — the PvP rank computation of [pvp_ranks.md](pvp_ranks.md), pure functions over base stats and CP multipliers.
 - `src/pokemon_go_collection/catalog.py` — combines the sources' records into catalog entries, ordered and with their statuses, following [catalog.md](catalog.md). Pure functions over records, so it is tested without network or database.
 - `src/pokemon_go_collection/costumes.py` — merges the sources' records into the costumed Pokémon, following [costumes.md](costumes.md); pure functions over records, like `catalog.py`.
-- `src/pokemon_go_collection/services/` — `refresh.py` (fetching sources and rebuilding the catalog tables), `shundos.py` (reading and recording the collection), `hunt_list.py` (the shundo hunt list), `spawn_watch.py` (the spawn watch) and `pogocoordinates_login.py` (its login), `pvp_rank_data.py` (the base stats and CP multipliers the PvP ranks tab reads), `backups.py`.
+- `src/pokemon_go_collection/services/` — `refresh.py` (fetching sources and rebuilding the catalog tables), `shundos.py` (reading and recording the collection), `hunt_list.py` (the shundo hunt list), `spawn_watch.py` (the spawn watch) and `pogocoordinates_login.py` (its login), `discord_watch.py` (the Discord watch) and `wanted_spawns.py` (its wanted list), `pvp_rank_data.py` (the base stats and CP multipliers the PvP ranks tab reads), `backups.py`.
 - `src/pokemon_go_collection/ui_shundos.py` — the Shundos and Costumed shundos tabs, one board each.
 - `src/pokemon_go_collection/ui_pvp_ranks.py` — the PvP ranks tab.
 - `src/pokemon_go_collection/ui_spawn_watch.py` — the Spawn watch tab; the watch itself is `services/spawn_watch.py`, described in [spawn_watch.md](spawn_watch.md).
+- `src/pokemon_go_collection/ui_discord_watch.py` — the Discord watch tab; the watch is described in [discord_watch.md](discord_watch.md).
 - `src/pokemon_go_collection/components/pokemon_grid/` — the clickable icon grid, a Streamlit component (below).
 - `src/pokemon_go_collection/cli.py` — the CLI entry points.
 - `scripts/seed_national_dex.py` — writes `data/national_dex.csv` from PokeAPI.
 - `scripts/report_costume_catalog.py` — builds the costumed Pokémon and reports how the sources cover them, as [costumes.md](costumes.md), *Maintaining the matches*, describes.
+- `scripts/probe_discord_rpc.py` — captures Discord messages, as [discord_watch.md](discord_watch.md), *Storage*, describes.
 - `data/` — the committed reference data: the National Pokédex seed and the hand-maintained overrides.
 
 ## Storage and configuration
@@ -38,7 +40,7 @@
 - Source snapshots: `~/.pokemon_go_collection/sources/`, the last successfully fetched copy of each downloaded source.
 - Backup folder: `/home/pavel/Data/Projects/data/.pokemon_go_collection_db_backup`.
 - Icon cache: `static/icons/` in the repository, ignored by git. Streamlit serves files only from a `static` folder next to the script it runs, so the cache lives there rather than in the application home; it holds nothing that a refresh cannot download again.
-- Spawn watch login profile and secrets: see [spawn_watch.md](spawn_watch.md), *Storage*.
+- Spawn watch login profile and secrets: see [spawn_watch.md](spawn_watch.md), *Storage*; Discord access token: see [discord_watch.md](discord_watch.md), *Storage*.
 
 Paths are validated at startup, and the application stops with an error when one is invalid. The backup folder has to exist beforehand.
 
@@ -57,8 +59,9 @@ The schema is the ordered sequence of modules under `src/pokemon_go_collection/m
 - `CATALOG_REFRESH` — one row per refresh, with the game master timestamp it used and its outcome.
 - `BACKUP_EVENT` — one row per backup taken.
 - `SPAWN_WATCH_CONFIG`, `SPAWN_CHECK`, `SPAWN_ALERT` — the spawn watch's settings and records, described in [spawn_watch.md](spawn_watch.md), *Storage*.
+- `DISCORD_WATCH_CONFIG`, `WATCHED_CHANNEL`, `WANTED_SPAWN`, `WANTED_SPAWN_ALERT` — the Discord watch's settings, wanted list and alerts, described in [discord_watch.md](discord_watch.md), *Storage*.
 
-A refresh whose new catalog no longer holds an entry the collection owns fails, naming the entry, rather than deleting what the collection records; so does one dropping an owned costumed Pokémon, but for one identified by its Bulbapedia code, whose shundo moves to the costumed Pokémon of the same sprite once a source gives its game name. A form disappearing from the sources is a change to look into, and `data/form_overrides.csv` is where it is resolved.
+A refresh whose new catalog no longer holds an entry the collection owns or the Discord watch looks for fails, naming the entry, rather than deleting what the user recorded; so does one dropping an owned costumed Pokémon, but for one identified by its Bulbapedia code, whose shundo moves to the costumed Pokémon of the same sprite once a source gives its game name. A form disappearing from the sources is a change to look into, and `data/form_overrides.csv` is where it is resolved.
 
 ## Backups
 

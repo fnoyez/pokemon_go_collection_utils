@@ -9,6 +9,7 @@ from pokemon_go_collection import migrate as migrate_m
 from pokemon_go_collection import regions as regions_m
 from pokemon_go_collection.services import refresh as refresh_m
 from pokemon_go_collection.services import shundos as shundos_m
+from pokemon_go_collection.services import wanted_spawns as wanted_spawns_m
 
 TODAY = datetime.date(2026, 10, 10)
 
@@ -80,6 +81,21 @@ def test_write_catalog_refuses_to_drop_owned_entry(tmp_path):
         )
     shundos_m.apply_desired_ownership(
         db_file_path, shundos_m.Board.SHUNDOS, {"BULBASAUR": True}, TODAY
+    )
+
+    with pytest.raises(refresh_m.CatalogRefreshError):
+        with db_m.db_conn(db_file_path) as conn:
+            refresh_m.write_catalog(conn, [make_entry("IVYSAUR", 0)], {"IVYSAUR": None})
+
+
+def test_write_catalog_refuses_to_drop_wanted_entry(tmp_path):
+    db_file_path = tmp_path / "collection.sqlite"
+    migrate_m.init_db(db_file_path)
+    with db_m.db_conn(db_file_path) as conn:
+        refresh_m.write_catalog(conn, [make_entry("BULBASAUR", 0)], {"BULBASAUR": None})
+    wanted_spawns_m.save_wanted_spawn(
+        db_file_path,
+        wanted_spawns_m.WantedSpawn("BULBASAUR", wanted_spawns_m.IvTarget.HUNDO),
     )
 
     with pytest.raises(refresh_m.CatalogRefreshError):

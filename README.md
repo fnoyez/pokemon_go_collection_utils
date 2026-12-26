@@ -17,7 +17,7 @@ A local application to record and monitor the state of a Pokémon GO collection,
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/).
-- Google Chrome, for logging in to pogocoordinates.com from the Spawn watch tab.
+- Google Chrome, for logging in to pogocoordinates.com from the Shundos watch tab.
 - The Discord desktop app, for the Discord watch.
 
 ## Running

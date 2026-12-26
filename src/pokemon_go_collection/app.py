@@ -53,7 +53,7 @@ def main():
         discord_watch_tab,
         pvp_ranks_tab,
     ) = st.tabs(
-        ["Shundos", "Costumed shundos", "Spawn watch", "Discord watch", "PvP ranks"]
+        ["Shundos", "Costumed shundos", "Shundos watch", "Discord watch", "PvP ranks"]
     )
     with shundos_tab:
         ui_shundos_m.render_shundos_page(cfg.db_file_path, cfg.icons_folder_path)

@@ -367,6 +367,6 @@ def _render_settings(db_file_path, status):
 
     st.subheader("Alerts")
     st.caption(
-        "The alerts are posted by the webhook set in the Spawn watch tab, under "
+        "The alerts are posted by the webhook set in the Shundos watch tab, under "
         "*Discord*."
     )

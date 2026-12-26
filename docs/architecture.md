@@ -24,7 +24,7 @@
 - `src/pokemon_go_collection/services/` — `refresh.py` (fetching sources and rebuilding the catalog tables), `shundos.py` (reading and recording the collection), `hunt_list.py` (the shundo hunt list), `spawn_watch.py` (the spawn watch) and `pogocoordinates_login.py` (its login), `discord_watch.py` (the Discord watch) and `wanted_spawns.py` (its wanted list), `pvp_rank_data.py` (the base stats and CP multipliers the PvP ranks tab reads), `backups.py`.
 - `src/pokemon_go_collection/ui_shundos.py` — the Shundos and Costumed shundos tabs, one board each.
 - `src/pokemon_go_collection/ui_pvp_ranks.py` — the PvP ranks tab.
-- `src/pokemon_go_collection/ui_spawn_watch.py` — the Spawn watch tab; the watch itself is `services/spawn_watch.py`, described in [spawn_watch.md](spawn_watch.md).
+- `src/pokemon_go_collection/ui_spawn_watch.py` — the Shundos watch tab; the watch itself is `services/spawn_watch.py`, described in [spawn_watch.md](spawn_watch.md).
 - `src/pokemon_go_collection/ui_discord_watch.py` — the Discord watch tab; the watch is described in [discord_watch.md](discord_watch.md).
 - `src/pokemon_go_collection/components/pokemon_grid/` — the clickable icon grid, a Streamlit component (below).
 - `src/pokemon_go_collection/cli.py` — the CLI entry points.

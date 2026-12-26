@@ -28,8 +28,8 @@ logger = logging.getLogger(__name__)
 MIN_CHECK_INTERVAL_DURATION = datetime.timedelta(minutes=5)
 
 _AUTH_FAILURE_MESSAGE = (
-    "The pogocoordinates.com login was refused, so the spawn watch is off. Log in "
-    "again from the Spawn watch tab, then turn the watch back on."
+    "The pogocoordinates.com login was refused, so the shundos watch is off. Log in "
+    "again from the Shundos watch tab, then turn the watch back on."
 )
 
 

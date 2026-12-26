@@ -12,7 +12,7 @@ from pokemon_go_collection.sources import discord as discord_m
 
 
 def render_spawn_watch_page(cfg, check_lock):
-    st.header("Spawn watch")
+    st.header("Shundos watch")
     st.caption(
         "While on, the watch searches pogocoordinates.com at the set interval for "
         "spawns that will be shundos for your account and are on the hunt list, and "
@@ -72,7 +72,7 @@ def _render_discord_settings(cfg):
     if st.button("Send a test message", disabled=webhook_url is None):
         try:
             discord_m.post_webhook_message(
-                webhook_url, "Test message from the spawn watch."
+                webhook_url, "Test message from the shundos watch."
             )
         except urllib.error.URLError as error:
             st.error(f"The message was not sent: {error}")

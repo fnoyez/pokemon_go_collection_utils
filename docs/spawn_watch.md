@@ -1,6 +1,6 @@
 # Spawn watch — alerts for shundos spawning now
 
-The spawn watch searches, at a fixed interval, for spawns that will be shundos for the user's account and are on the shundo hunt list (see [product_requirements.md](product_requirements.md), *Shundo hunt list*), and sends a Discord message for each one not alerted yet. It is controlled from the Spawn watch tab.
+The spawn watch searches, at a fixed interval, for spawns that will be shundos for the user's account and are on the shundo hunt list (see [product_requirements.md](product_requirements.md), *Shundo hunt list*), and sends a Discord message for each one not alerted yet. It is controlled from the Shundos watch tab.
 
 ## The service
 
@@ -19,7 +19,7 @@ The site's terms forbid automated requests beyond what a single human user would
 
 A search for shinies of the user's account needs the account's login token, which the site keeps in the browser's `localStorage` under `jwt` and sends as a `Bearer` header. The token carries no expiry.
 
-- The Spawn watch tab's *Log in* button opens Chrome on a browser profile kept for this purpose, where the user logs in with Discord. The login completes only with the user approving the authorization on Discord's page, which is why it is not automated.
+- The Shundos watch tab's *Log in* button opens Chrome on a browser profile kept for this purpose, where the user logs in with Discord. The login completes only with the user approving the authorization on Discord's page, which is why it is not automated.
 - The token is taken from the profile once the site accepts it, checked by `GET /users/me`, and stored in a file. A token merely present in the profile is not taken: one left by an interrupted login is not valid.
 - A search refused for want of a valid token (401) turns the watch off and sends a Discord message asking to log in again.
 

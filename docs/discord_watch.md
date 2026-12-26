@@ -9,7 +9,7 @@ Discord forbids programs from logging in as a user, and a bot can only join a se
 Setting it up:
 
 1. Create an application in the [Discord developer portal](https://discord.com/developers/applications), and add `http://localhost` to its OAuth2 redirects. No secret is needed. Discord lets an application it has not approved be used by its owner and the testers they name, which is enough here.
-2. In the tab's settings, enter the application's ID, and the channels by their links. The alerts go through the webhook of the Spawn watch.
+2. In the tab's settings, enter the application's ID, and the channels by their links. The alerts go through the webhook set in the Shundos watch tab.
 3. Turn the watch on, and approve the prompt that opens in the Discord app.
 
 The access token this gives expires after some days. The watch then asks for a new one, which Discord gives without a prompt as long as the user has not withdrawn the authorization. When a prompt does open, the watch says so through the webhook; if it is refused, the watch waits for the tab's *Try again* button.

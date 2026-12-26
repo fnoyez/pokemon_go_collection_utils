@@ -41,7 +41,7 @@
 - Source snapshots: `~/.pokemon_go_collection/sources/`, the last successfully fetched copy of each downloaded source.
 - Backup folder: `/home/pavel/Data/Projects/data/.pokemon_go_collection_db_backup`.
 - Icon cache: `static/icons/` in the repository, ignored by git. Streamlit serves files only from a `static` folder next to the script it runs, so the cache lives there rather than in the application home; it holds nothing that a refresh cannot download again.
-- Spawn watch login profile and secrets: see [spawn_watch.md](spawn_watch.md), *Storage*; Discord access token: see [discord_watch.md](discord_watch.md), *Storage*.
+- Spawn watch login profile and secrets: see [spawn_watch.md](spawn_watch.md), *Storage*; Discord access token and heartbeat webhook: see [discord_watch.md](discord_watch.md), *Storage*.
 
 Paths are validated at startup, and the application stops with an error when one is invalid. The backup folder has to exist beforehand.
 

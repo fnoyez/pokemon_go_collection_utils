@@ -1,11 +1,14 @@
 """The Discord watch, as docs/discord_watch.md describes it."""
 
+import collections
 import dataclasses
 import datetime
 import enum
+import http.client
 import logging
 import re
 import threading
+import time
 
 from pokemon_go_collection import db as db_m
 from pokemon_go_collection import secret_files as secret_files_m
@@ -44,6 +47,24 @@ class WatchState(enum.Enum):
     NOT_AUTHORIZED = "not_authorized"
 
 
+# How the heartbeat shows each state, part of what the heartbeat is.
+_HEARTBEAT_STATE_LABELS = {
+    WatchState.OFF: "⚪ **Off**",
+    WatchState.INCOMPLETE: "🟠 **Settings missing**",
+    WatchState.CONNECTING: "🟠 **Connecting**",
+    WatchState.WAITING_FOR_APPROVAL: (
+        "🟠 **Waiting for your approval, in the Discord app**"
+    ),
+    WatchState.LISTENING: "🟢 **Listening**",
+    WatchState.DISCONNECTED: "🔴 **Disconnected, trying again**",
+    WatchState.NOT_AUTHORIZED: "🔴 **Not authorized**",
+}
+
+
+class ComputerSleepError(Exception):
+    """The computer slept during a session, which may have missed messages."""
+
+
 @dataclasses.dataclass(frozen=True)
 class DiscordWatchConfig:
     is_enabled: bool
@@ -51,6 +72,42 @@ class DiscordWatchConfig:
     client_id: str | None
     # A channel identifier to its name, None until the watch has connected.
     channel_names: dict[str, str | None]
+
+
+class ChannelActivity:
+    """The recent messages of a channel, by the time they were posted."""
+
+    def __init__(self):
+        self.last_post_time = None
+        # A message identifier to its post time and whether it was understood.
+        # By identifier, since a message is read again at each connection.
+        self._messages = {}
+
+    def record_message(
+        self,
+        message_id,
+        post_time,
+        is_understood,
+        retention_duration=datetime.timedelta(hours=1),
+    ):
+        """Record a message, and forget those posted `retention_duration` before the last."""
+        self._messages[message_id] = (post_time, is_understood)
+        if self.last_post_time is None or post_time > self.last_post_time:
+            self.last_post_time = post_time
+        self._messages = {
+            message_id: message
+            for message_id, message in self._messages.items()
+            if self.last_post_time - message[0] <= retention_duration
+        }
+
+    def count_messages(self, start_time):
+        """Return how many messages were posted since `start_time`, and how many of them were not understood."""
+        understood_flags = [
+            is_understood
+            for post_time, is_understood in self._messages.values()
+            if post_time >= start_time
+        ]
+        return len(understood_flags), understood_flags.count(False)
 
 
 class DiscordWatchStatus:
@@ -66,6 +123,14 @@ class DiscordWatchStatus:
         self.unreadable_messages_nb = 0
         self.last_unreadable_message = None
         self.consecutive_unreadable_messages_nb = 0
+        # A channel identifier to its ChannelActivity.
+        self.channel_activities = collections.defaultdict(ChannelActivity)
+        self.last_heartbeat_time = None
+        # The webhook and the state of the last heartbeat: a change of either
+        # is not left to wait for the next one.
+        self.last_heartbeat_key = None
+        # Why the last heartbeat was not posted, None when it was.
+        self.heartbeat_error = None
         # Set to have the watch look at its settings now.
         self.wake_event = threading.Event()
 
@@ -111,7 +176,7 @@ def run_discord_watch_loop(
             except discord_rpc_m.RpcAuthorizationError as error:
                 status.set_state(WatchState.NOT_AUTHORIZED, str(error))
                 wait_duration = None
-            except (discord_rpc_m.RpcError, OSError) as error:
+            except (discord_rpc_m.RpcError, OSError, ComputerSleepError) as error:
                 status.set_state(WatchState.DISCONNECTED, str(error))
                 wait_duration = retry_duration
             except Exception as error:
@@ -120,6 +185,7 @@ def run_discord_watch_loop(
                     WatchState.DISCONNECTED, f"{type(error).__name__}: {error}"
                 )
                 wait_duration = retry_duration
+        update_heartbeat(cfg, config, status)
         status.wake_event.wait(
             None if wait_duration is None else wait_duration.total_seconds()
         )
@@ -156,9 +222,21 @@ def find_missing_settings(config, webhook_url):
     return missing_settings
 
 
-def run_session(cfg, config, webhook_url, status, stop_event, poll_duration):
-    """Connect to the Discord client and handle its messages, until the settings change."""
+def run_session(
+    cfg,
+    config,
+    webhook_url,
+    status,
+    stop_event,
+    poll_duration,
+    min_sleep_duration=datetime.timedelta(seconds=10),
+):
+    """Connect to the Discord client and handle its messages, until the settings change.
+
+    Raises ComputerSleepError once the computer has slept `min_sleep_duration`.
+    """
     status.set_state(WatchState.CONNECTING)
+    initial_sleep_duration = _read_sleep_duration()
     with discord_rpc_m.RpcConnection(
         discord_rpc_m.find_socket_path(), config.client_id
     ) as connection:
@@ -166,7 +244,7 @@ def run_session(cfg, config, webhook_url, status, stop_event, poll_duration):
             connection,
             config.client_id,
             cfg.discord_rpc_access_token_file_path,
-            lambda: _announce_approval(webhook_url, status),
+            lambda: _announce_approval(cfg, config, webhook_url, status),
         )
         for message in open_channels(cfg.db_file_path, connection, config, status):
             handle_message(cfg.db_file_path, webhook_url, status, message)
@@ -180,11 +258,27 @@ def run_session(cfg, config, webhook_url, status, stop_event, poll_duration):
                 handle_message(
                     cfg.db_file_path, webhook_url, status, event["data"]["message"]
                 )
-            if _has_other_settings(load_watch_config(cfg.db_file_path), config):
+            current_config = load_watch_config(cfg.db_file_path)
+            if _has_other_settings(current_config, config):
                 return
+            # Why a sleep calls for a new connection: docs/discord_watch.md,
+            # *Connection*.
+            if (
+                _read_sleep_duration() - initial_sleep_duration
+                >= min_sleep_duration.total_seconds()
+            ):
+                raise ComputerSleepError("The computer slept")
+            update_heartbeat(cfg, current_config, status)
 
 
-def _announce_approval(webhook_url, status):
+def _read_sleep_duration():
+    """Return how long the computer has slept since it started, in seconds."""
+    return time.clock_gettime(time.CLOCK_BOOTTIME) - time.clock_gettime(
+        time.CLOCK_MONOTONIC
+    )
+
+
+def _announce_approval(cfg, config, webhook_url, status):
     status.set_state(WatchState.WAITING_FOR_APPROVAL)
     discord_m.post_webhook_message(
         webhook_url,
@@ -193,6 +287,111 @@ def _announce_approval(webhook_url, status):
             "desktop app. If it has gone, use *Try again* in the Discord watch tab."
         ),
     )
+    update_heartbeat(cfg, config, status)
+
+
+def update_heartbeat(
+    cfg, config, status, interval_duration=datetime.timedelta(minutes=1)
+):
+    """Edit the heartbeat message, when it is due and has a webhook.
+
+    It is called by the thread of the watch, between two messages, so that a
+    recent heartbeat proves that the watch itself runs. A failure is noted in
+    the status and tried again after `interval_duration`: it never stops the watch.
+    """
+    webhook_url = secret_files_m.read_secret(
+        cfg.discord_heartbeat_webhook_url_file_path
+    )
+    if webhook_url is None:
+        status.heartbeat_error = None
+        status.last_heartbeat_key = None
+        return
+    now = datetime.datetime.now(datetime.timezone.utc)
+    heartbeat_key = (webhook_url, status.state)
+    if (
+        heartbeat_key == status.last_heartbeat_key
+        and now - status.last_heartbeat_time < interval_duration
+    ):
+        return
+    status.last_heartbeat_key = heartbeat_key
+    status.last_heartbeat_time = now
+    message_id = _load_heartbeat_message_id(cfg.db_file_path)
+    try:
+        new_message_id = discord_m.update_webhook_message(
+            webhook_url, message_id, build_heartbeat_message(config, status, now)
+        )
+    # A ValueError is a webhook URL that is not one, or an answer that is not JSON.
+    except (OSError, http.client.HTTPException, ValueError) as error:
+        # Logged once, rather than at each heartbeat while the network is out.
+        if status.heartbeat_error is None:
+            logger.warning(f"Heartbeat not posted: {error}")
+        status.heartbeat_error = str(error)
+        return
+    status.heartbeat_error = None
+    if new_message_id != message_id:
+        _save_heartbeat_message_id(cfg.db_file_path, new_message_id)
+
+
+def _load_heartbeat_message_id(db_file_path):
+    with db_m.db_conn(db_file_path) as conn:
+        (message_id,) = conn.execute(
+            """
+            SELECT heartbeat_message_id
+            FROM discord_watch_config
+            """
+        ).fetchone()
+    return message_id
+
+
+def build_heartbeat_message(
+    config, status, now, window_duration=datetime.timedelta(minutes=10)
+):
+    """Return the text of the heartbeat: the state and, when listening, each channel's activity."""
+    parts = [
+        _HEARTBEAT_STATE_LABELS[status.state],
+        f"updated {_build_relative_time(now)}",
+    ]
+    if status.note is not None:
+        parts.append(status.note)
+    lines = [" · ".join(parts)]
+    if status.state == WatchState.LISTENING:
+        window_minutes_nb = int(window_duration.total_seconds() // 60)
+        lines.append(f"Messages posted in the last {window_minutes_nb} min:")
+        for channel_id, name in config.channel_names.items():
+            activity_text = _build_channel_activity_text(
+                status, channel_id, now - window_duration
+            )
+            lines.append(f"- #{name or channel_id}: {activity_text}")
+    return "\n".join(lines)
+
+
+def _build_relative_time(time_value):
+    """Return a time as Discord shows it by how long ago it was, kept up to date."""
+    return f"<t:{int(time_value.timestamp())}:R>"
+
+
+def _build_channel_activity_text(status, channel_id, start_time):
+    if channel_id in status.channel_errors:
+        return f"⚠️ not listened to: {status.channel_errors[channel_id]}"
+    activity = status.channel_activities[channel_id]
+    messages_nb, not_understood_nb = activity.count_messages(start_time)
+    parts = [f"{messages_nb} read", f"{not_understood_nb} not understood"]
+    if activity.last_post_time is None:
+        parts.append("no message seen yet")
+    else:
+        parts.append(f"last one {_build_relative_time(activity.last_post_time)}")
+    return ", ".join(parts)
+
+
+def _save_heartbeat_message_id(db_file_path, message_id):
+    with db_m.db_conn(db_file_path) as conn:
+        conn.execute(
+            """
+            UPDATE discord_watch_config
+            SET heartbeat_message_id = ?
+            """,
+            (message_id,),
+        )
 
 
 def open_channels(db_file_path, connection, config, status):
@@ -245,9 +444,12 @@ def handle_message(
     now = datetime.datetime.now(datetime.timezone.utc)
     status.read_messages_nb += 1
     status.last_message_time = now
+    activity = status.channel_activities[message["channel_id"]]
+    post_time = datetime.datetime.fromisoformat(message["timestamp"])
     try:
         spawn = pokedex100_m.parse_spawn_message(message)
     except spawn_messages_m.SpawnMessageFormatError as error:
+        activity.record_message(message["id"], post_time, is_understood=False)
         logger.warning(f"Message not read: {error}")
         status.unreadable_messages_nb += 1
         status.last_unreadable_message = message["content"]
@@ -267,6 +469,7 @@ def handle_message(
                 ),
             )
         return
+    activity.record_message(message["id"], post_time, is_understood=True)
     status.consecutive_unreadable_messages_nb = 0
 
     if is_expired(spawn, now) or is_alerted(db_file_path, spawn.message_id):
@@ -435,6 +638,18 @@ def save_client_id(db_file_path, client_id):
             """,
             (client_id,),
         )
+
+
+def save_heartbeat_webhook_url(cfg, webhook_url):
+    """Set the webhook of the heartbeat, or None for no heartbeat.
+
+    The heartbeat then starts a message of its own, since a webhook edits only
+    the messages it has posted.
+    """
+    _save_heartbeat_message_id(cfg.db_file_path, None)
+    secret_files_m.write_secret(
+        cfg.discord_heartbeat_webhook_url_file_path, webhook_url or ""
+    )
 
 
 def parse_channel_reference(channel_reference):

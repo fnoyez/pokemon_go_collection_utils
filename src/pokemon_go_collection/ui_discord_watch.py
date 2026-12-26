@@ -3,6 +3,7 @@ import datetime
 
 import streamlit as st
 
+from pokemon_go_collection import secret_files as secret_files_m
 from pokemon_go_collection.services import discord_watch as discord_watch_m
 from pokemon_go_collection.services import shundos as shundos_m
 from pokemon_go_collection.services import wanted_spawns as wanted_spawns_m
@@ -43,7 +44,7 @@ def render_discord_watch_page(cfg, status):
     with alerts_tab:
         _render_recent_alerts(cfg.db_file_path)
     with settings_tab:
-        _render_settings(cfg.db_file_path, status)
+        _render_settings(cfg, status)
 
 
 def _render_switch(db_file_path, status):
@@ -78,6 +79,8 @@ def _render_status(db_file_path, status):
     if status.state == discord_watch_m.WatchState.NOT_AUTHORIZED:
         if st.button("Try again"):
             status.wake_event.set()
+    if status.heartbeat_error is not None:
+        st.warning(f"The heartbeat is not posted: {status.heartbeat_error}")
     channel_names = discord_watch_m.load_watch_config(db_file_path).channel_names
     for channel_id, error in status.channel_errors.items():
         channel_name = channel_names.get(channel_id) or channel_id
@@ -327,7 +330,8 @@ def _format_local_time(iso_time_text):
     )
 
 
-def _render_settings(db_file_path, status):
+def _render_settings(cfg, status):
+    db_file_path = cfg.db_file_path
     config = discord_watch_m.load_watch_config(db_file_path)
     st.subheader("Channels")
     st.caption(
@@ -370,3 +374,24 @@ def _render_settings(db_file_path, status):
         "The alerts are posted by the webhook set in the Shundos watch tab, under "
         "*Discord*."
     )
+
+    st.subheader("Heartbeat")
+    st.caption(
+        "A message telling that the watch runs, and what it reads in each channel. "
+        "It is edited every minute, so give it a Discord channel of its own, with "
+        "its own webhook."
+    )
+    is_set = (
+        secret_files_m.read_secret(cfg.discord_heartbeat_webhook_url_file_path)
+        is not None
+    )
+    st.caption("Webhook set." if is_set else "No webhook set: no heartbeat is posted.")
+    with st.form("discord_heartbeat_form", clear_on_submit=True):
+        webhook_url = st.text_input("Heartbeat webhook URL", type="password")
+        if st.form_submit_button("Save") and webhook_url.strip():
+            discord_watch_m.save_heartbeat_webhook_url(cfg, webhook_url.strip())
+            status.wake_event.set()
+            st.rerun()
+    if is_set and st.button("Stop the heartbeat"):
+        discord_watch_m.save_heartbeat_webhook_url(cfg, None)
+        st.rerun()

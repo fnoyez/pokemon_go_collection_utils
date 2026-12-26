@@ -25,6 +25,7 @@ class AppConfig:
     login_browser_profile_folder_path: pathlib.Path
     pogocoordinates_token_file_path: pathlib.Path
     discord_webhook_url_file_path: pathlib.Path
+    discord_heartbeat_webhook_url_file_path: pathlib.Path
     discord_rpc_access_token_file_path: pathlib.Path
 
 
@@ -55,6 +56,9 @@ def load_config(
         ),
         discord_webhook_url_file_path=(
             app_home_folder_path / "secrets" / "discord_webhook_url"
+        ),
+        discord_heartbeat_webhook_url_file_path=(
+            app_home_folder_path / "secrets" / "discord_heartbeat_webhook_url"
         ),
         discord_rpc_access_token_file_path=(
             app_home_folder_path / "secrets" / "discord_rpc_access_token"

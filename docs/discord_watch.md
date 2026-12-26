@@ -11,6 +11,7 @@ Setting it up:
 1. Create an application in the [Discord developer portal](https://discord.com/developers/applications), and add `http://localhost` to its OAuth2 redirects. No secret is needed. Discord lets an application it has not approved be used by its owner and the testers they name, which is enough here.
 2. In the tab's settings, enter the application's ID, and the channels by their links. The alerts go through the webhook set in the Shundos watch tab.
 3. Turn the watch on, and approve the prompt that opens in the Discord app.
+4. For the heartbeat (see *Heartbeat*), create a Discord channel of its own with a webhook, and enter the webhook's URL in the tab's settings.
 
 The access token this gives expires after some days. The watch then asks for a new one, which Discord gives without a prompt as long as the user has not withdrawn the authorization. When a prompt does open, the watch says so through the webhook; if it is refused, the watch waits for the tab's *Try again* button.
 
@@ -38,14 +39,24 @@ The server names a Pokémon in its own way (`Galarian Darumaka`, `Oinkologne Mal
 - The watch runs in the background as the spawn watch does (see [spawn_watch.md](spawn_watch.md), *Timing*), and looks at its settings every 5 seconds.
 - Any failure, such as the Discord app being closed or an alert that cannot be posted, ends the connection, and the watch connects again 30 seconds later.
 - On connecting, it reads the recent messages the Discord app gives for each channel, about 50, which covers a short interruption.
+- After the computer has slept, the watch ends the connection and connects again in the same way. The connection to the Discord app outlives a sleep, but the messages posted meanwhile are only given when connecting.
 - A channel the account cannot read is reported in the tab, and the others are still watched.
+
+## Heartbeat
+
+The heartbeat is a Discord message telling, from any device, that the watch runs. The watch edits that one message every minute, and at once when its state changes, so it neither notifies nor piles up. It holds the watch's state, when it was updated and, for each channel, how many messages posted in the last 10 minutes were read, how many of them were not understood, and when the last one was posted.
+
+- **An update older than a few minutes** means that the watch does not run: the computer sleeps or is off, the application is stopped, or the network is out. The heartbeat is posted by the thread reading the messages, so it stops with it.
+- **Messages read** prove the whole chain for the channel. **None read** is either a quiet channel or a Discord app that has lost its own connection, which the watch cannot tell apart; the time of the last message helps to.
+- A heartbeat that cannot be posted is reported in the tab, and does not stop the watch. A deleted message is posted again.
+- When the authorization is refused, the watch stops until *Try again*, and the heartbeat with it, on `Not authorized`.
 
 ## Storage
 
-- `DISCORD_WATCH_CONFIG` — one row: whether the watch is on, and the application's ID.
+- `DISCORD_WATCH_CONFIG` — one row: whether the watch is on, the application's ID, and the identifier of the heartbeat's message.
 - `WATCHED_CHANNEL` — one row per channel, with its name once the watch has connected.
 - `WANTED_SPAWN` — one row per item of the wanted list.
 - `WANTED_SPAWN_ALERT` — one row per alert sent, with the identifier of its message. Those older than 7 days are deleted each time an alert is recorded. The messages not alerted on are not stored.
-- `~/.pokemon_go_collection/secrets/discord_rpc_access_token` — the access token, readable by the user alone.
+- `~/.pokemon_go_collection/secrets/` — the access token (`discord_rpc_access_token`) and the heartbeat's webhook URL (`discord_heartbeat_webhook_url`), readable by the user alone.
 
 `scripts/probe_discord_rpc.py` lists the servers and channels the Discord app knows, and captures messages, which is what a parser for another channel is written from.

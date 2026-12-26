@@ -50,6 +50,7 @@ The design is in [spawn_watch.md](spawn_watch.md).
 - What is wanted is a list the user makes by hand: hundos, and rank 1 IVs for a PvP league, each for a given Pokémon, spawning as itself or as a pre-evolution. Choosing a Pokémon shows its whole evolutionary line, with what is already wanted of it.
 - An item of the list can be paused, and limited to a minimum level and to a gender; neither limit is set by default.
 - A league whose rank 1 for a Pokémon is the hundo is not offered for it: a hundo of each Pokémon is looked for anyway.
+- Whether the watch runs, and reads the messages of each channel, can be checked from Discord, without access to the computer.
 - Other sources of such messages can be added.
 
 The design is in [discord_watch.md](discord_watch.md).
